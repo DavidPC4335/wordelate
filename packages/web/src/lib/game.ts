@@ -75,7 +75,8 @@ export function shareDate(day: string): string {
 
 /**
  * The share message. A win leads with the day and the points, then says how it went.
- * An unfinished game leads with the puzzle and how far along it is. The equation closes it out.
+ * An unfinished game leads with the puzzle and how far along it is.
+ * It never includes the equation, so sharing never gives today's answer away.
  */
 export function shareText(input: {
   /** The calendar day this puzzle belongs to, as YYYY-MM-DD. */
@@ -86,7 +87,6 @@ export function shareText(input: {
   via?: string | null;
   movesUsed: number;
   similarity: number;
-  equation: string;
   won: boolean;
   points: number;
   par: number | null;
@@ -107,8 +107,6 @@ export function shareText(input: {
     lines.push(`${title}: ${pair}`);
     lines.push(`${formatPercent(input.similarity)}% of the way there in ${input.movesUsed}/${MAX_MOVES} moves.`);
   }
-  const equation = input.equation.trim();
-  if (equation.length > 0) lines.push(equation);
   return lines.join("\n");
 }
 

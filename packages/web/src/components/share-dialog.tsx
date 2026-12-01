@@ -149,7 +149,7 @@ export function ShareDialog({
         <label class="switch-row">
           <span class="switch-text">
             Include graph
-            <small>{shot ? "A picture of your path" : "Not available right now"}</small>
+            <small>{shot ? "Your path, without the words you used" : "Not available right now"}</small>
           </span>
           <input
             type="checkbox"

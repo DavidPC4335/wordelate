@@ -142,7 +142,6 @@ describe("share text", () => {
     goal: "sushi",
     movesUsed: 5,
     similarity: 0.71199,
-    equation: "paris + food + fish",
     won: true,
     points: 110,
     par: 3,
@@ -152,8 +151,17 @@ describe("share text", () => {
 
   it("leads a win with the day and the points", () => {
     expect(shareText(base)).toBe(
-      "Wordelate Nov 20th: 110 points!\nI got from paris to sushi in 5 moves (par 3).\nparis + food + fish",
+      "Wordelate Nov 20th: 110 points!\nI got from paris to sushi in 5 moves (par 3).",
     );
+  });
+
+  it("never includes the answer", () => {
+    for (const won of [true, false]) {
+      const text = shareText({ ...base, won });
+      expect(text).not.toContain("food");
+      expect(text).not.toContain("fish");
+      expect(text).not.toMatch(/[+−]/);
+    }
   });
 
   it("mentions a streak of two or more, but not in practice", () => {
@@ -163,7 +171,7 @@ describe("share text", () => {
   });
 
   it("describes an unfinished game by how far along it is", () => {
-    const text = shareText({ ...base, won: false, movesUsed: 0, similarity: 0.16, equation: "   " });
+    const text = shareText({ ...base, won: false, movesUsed: 0, similarity: 0.16 });
     expect(text).toBe("Wordelate Nov 20th: paris→sushi\n16% of the way there in 0/16 moves.");
   });
 
@@ -224,5 +232,26 @@ describe("moves", () => {
     expect(again.ok).toBe(false);
     if (again.ok) return;
     expect(again.error).toBe("Word already used");
+  });
+});
+
+describe("shared graph picture", () => {
+  it("drops the equation from the latest point, keeping only the goal on a win", async () => {
+    const { spoilerFree } = await import("../src/components/path-scene.js");
+    const state = {
+      start: [0, 0, 0] as [number, number, number],
+      goal: [1, 1, 1] as [number, number, number],
+      startWord: "paris",
+      goalWord: "sushi",
+      path: [],
+      recentLabels: ["paris − france + japan", "kyoto"],
+      atStart: false,
+      arrived: false,
+      lookId: "classic",
+      look: {} as never,
+    };
+    expect(spoilerFree(state).recentLabels).toEqual([]);
+    expect(spoilerFree({ ...state, arrived: true }).recentLabels).toEqual(["sushi"]);
+    expect(spoilerFree({ ...state, atStart: true, recentLabels: ["paris"] }).recentLabels).toEqual(["paris"]);
   });
 });

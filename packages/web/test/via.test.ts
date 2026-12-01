@@ -286,7 +286,6 @@ describe("answers and text with a middle word", () => {
       goal: "beach",
       movesUsed: 3,
       similarity: 1,
-      equation: "",
       points: 140,
       par: 3,
       streak: 0,

@@ -35,7 +35,10 @@ import { domeTexture, skinTexture, spriteTexture, tubeTexture } from "./look-tex
 
 export type PathScene = {
   update(state: PathDrawState): void;
-  /** PNG of the visible graph, word labels included. Null when the canvas is not ready. */
+  /**
+   * PNG of the visible graph, for sharing. It keeps the start, middle and goal words, but never
+   * the equation, so a shared picture does not give the answer away. Null when the canvas is not ready.
+   */
   snapshot(): GraphShot | null;
   dispose(): void;
 };
@@ -44,6 +47,15 @@ export type GraphShot = {
   png: Blob;
   dataUrl: string;
 };
+
+/**
+ * The same scene with no equation on the latest point. A win shows only the goal word there;
+ * a game in progress shows nothing, since the word it landed on can hint at the moves.
+ */
+export function spoilerFree(state: PathDrawState): PathDrawState {
+  if (state.atStart) return state;
+  return { ...state, recentLabels: state.arrived ? [state.goalWord] : [] };
+}
 
 function blobFromDataUrl(dataUrl: string): Blob | null {
   const comma = dataUrl.indexOf(",");
@@ -1204,6 +1216,8 @@ export function mountPathScene(gl: HTMLCanvasElement, labels: HTMLCanvasElement)
         }
         // Read the pixels in this turn. The drawing buffer is discarded after the browser composites.
         render();
+        // Relabel without the equation for the picture, then put the player's own labels back below.
+        drawLabels(spoilerFree(current));
         const fraction = visibleWidth() / cssWidth;
         const cropWidth = Math.max(1, Math.min(gl.width, Math.round(gl.width * fraction)));
         const cropHeight = gl.height;
@@ -1217,6 +1231,7 @@ export function mountPathScene(gl: HTMLCanvasElement, labels: HTMLCanvasElement)
           const labelWidth = Math.min(labels.width, Math.round(labels.width * fraction));
           ctx.drawImage(labels, 0, 0, labelWidth, labels.height, 0, 0, cropWidth, cropHeight);
         }
+        drawLabels(current);
         const dataUrl = out.toDataURL("image/png");
         const png = blobFromDataUrl(dataUrl);
         if (!png) return null;

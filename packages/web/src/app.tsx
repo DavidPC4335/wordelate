@@ -592,7 +592,6 @@ export function App() {
   /** Build the default message and open the share menu. */
   function openShare() {
     if (!puzzle || !played || !played.ok) return;
-    const used = appliedSteps(moves);
     const today = calendarDay(new Date());
     const todayPuzzle = puzzles ? puzzleAt(puzzles, today) : null;
     const practice = !todayPuzzle || todayPuzzle.id !== puzzle.id;
@@ -605,7 +604,6 @@ export function App() {
         via: puzzle.via?.word ?? null,
         movesUsed: won ? scored : played.movesUsed,
         similarity: shownProgress.current,
-        equation: used.length > 0 ? formatEquation(puzzle.start, used, viaMark(puzzle, played.checkpoint?.floor)) : "",
         won,
         points: scoreForMoves(scored),
         par: puzzle.par > 0 ? puzzle.par : null,
