@@ -1,7 +1,7 @@
 import type { ComponentChildren } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { Move } from "@wordelate/game-math";
-import { cosine, replay } from "@wordelate/game-math";
+import { cosine, isVariant, replay } from "@wordelate/game-math";
 import { BoardDialog } from "./components/board-dialog.js";
 import type { BoardDay } from "./components/board-dialog.js";
 import { Equation } from "./components/equation.js";
@@ -29,6 +29,7 @@ import {
   appliedSteps,
   commitMove,
   countsAsWin,
+  currentTarget,
   describeMoveError,
   formatEquation,
   hereAtPosition,
@@ -84,12 +85,33 @@ function loadPackOnce(onProgress: (progress: PackProgress) => void): Promise<Pac
   return packPromise;
 }
 
+/**
+ * What this page knows how to play. The schedule names the lowest level it serves to.
+ * 2 added middle words.
+ */
+const CLIENT_LEVEL = 2;
+const RELOAD_KEY = "wordelate:reloaded-for";
+
+/** A page older than the schedule reloads itself once, so it never plays a puzzle it cannot score. */
+function reloadIfStale(needed: unknown): boolean {
+  if (typeof needed !== "number" || !(needed > CLIENT_LEVEL)) return false;
+  try {
+    if (sessionStorage.getItem(RELOAD_KEY) === String(needed)) return false;
+    sessionStorage.setItem(RELOAD_KEY, String(needed));
+  } catch {
+    return false;
+  }
+  window.location.reload();
+  return true;
+}
+
 /** The published schedule, then the built-in list if the schedule cannot be reached. */
 async function loadPublishedPuzzles(): Promise<Puzzle[]> {
   try {
     const response = await fetch("/api/schedule", { credentials: "same-origin" });
     if (response.ok) {
-      const body = (await response.json()) as { puzzles?: unknown };
+      const body = (await response.json()) as { puzzles?: unknown; minClient?: unknown };
+      if (reloadIfStale(body.minClient)) return new Promise<Puzzle[]>(() => {});
       if (Array.isArray(body.puzzles) && body.puzzles.length > 0) return parsePuzzleFile(body.puzzles);
     }
   } catch {
@@ -98,6 +120,12 @@ async function loadPublishedPuzzles(): Promise<Puzzle[]> {
   const response = await fetch("/puzzles.json");
   if (!response.ok) throw new Error(`Puzzle list failed (${response.status})`);
   return mergePuzzles(await response.json());
+}
+
+/** The middle word's place in an equation, when there is one to show. */
+function viaMark(puzzle: Puzzle, at: number | undefined): { word: string; at: number } | null {
+  if (!puzzle.via || at === undefined || at < 1) return null;
+  return { word: puzzle.via.word, at };
 }
 
 function errorMessage(error: unknown, fallback: string): string {
@@ -226,6 +254,9 @@ export function App() {
     if (!start || !goal) {
       return { ok: false as const, error: "This puzzle uses a word that is not in the vocabulary." };
     }
+    if (puzzle.via && !rowFor(pack, puzzle.via.word)) {
+      return { ok: false as const, error: "This puzzle uses a word that is not in the vocabulary." };
+    }
     return replay({
       start,
       goal,
@@ -235,8 +266,19 @@ export function App() {
       vectorFor: (word) => rowFor(pack, word),
       banned: [],
       maxMoves: MAX_MOVES,
+      viaWord: puzzle.via?.word,
     });
   }, [pack, puzzle, moves]);
+
+  // Until the middle word is reached it is the target: the meter, the labels and the win check all aim at it.
+  const checkpoint = played && played.ok ? played.checkpoint : null;
+  const target = puzzle ? currentTarget(puzzle, checkpoint !== null) : null;
+  const targetWord = target?.word ?? "";
+  const targetRow = pack && target ? rowFor(pack, target.word) : null;
+  const targetSimilarity =
+    played && played.ok && targetRow ? (target?.isVia ? cosine(played.position, targetRow) : played.similarity) : 0;
+  /** Words added since the middle word. The goal needs at least one. */
+  const legWords = played && played.ok ? played.equationWords.length - (checkpoint?.floor ?? 0) : 0;
 
   useEffect(() => {
     if (!hydrated || !puzzle || practice) return;
@@ -244,7 +286,7 @@ export function App() {
   }, [hydrated, puzzle, moves, gaveUp, practice]);
 
   useEffect(() => {
-    if (!pack || !puzzle || !played || !played.ok) {
+    if (!pack || !puzzle || !played || !played.ok || targetWord.length === 0) {
       setNearestHit(null);
       return;
     }
@@ -263,9 +305,9 @@ export function App() {
       pack,
       played.position,
       anchors,
-      puzzle.goal,
+      targetWord,
       LABEL_NEAR_DUPLICATE_CUTOFF,
-      played.similarity,
+      targetSimilarity,
       LABEL_WARM_SIMILARITY,
     )
       .then((words) => {
@@ -276,7 +318,7 @@ export function App() {
         if (scanGeneration.current !== generation) return;
         setNearestHit({ key, words: [] });
       });
-  }, [pack, puzzle, played, moves]);
+  }, [pack, puzzle, played, moves, targetWord, targetSimilarity]);
 
   const hereKey = puzzle ? positionKey(puzzle.id, moves) : "";
   const atStart = !played || !played.ok || played.equationWords.length === 0;
@@ -291,19 +333,23 @@ export function App() {
         })
       : null;
   const settledWord = pendingHere ? null : hereWord;
-  const won = Boolean(
+  const onTarget = Boolean(
     played &&
       played.ok &&
       puzzle &&
+      target &&
+      legWords >= 1 &&
       (countsAsWin({
-        similarity: played.similarity,
+        similarity: targetSimilarity,
         hereWord: settledWord,
-        goalWord: puzzle.goal,
+        goalWord: target.word,
         movesUsed: played.equationWords.length,
-        acceptedWords: puzzle.accepted,
+        acceptedWords: target.accepted,
       }) ||
-        (practice && played.equationWords.length >= 1 && played.similarity >= puzzle.solutionSimilarity)),
+        (practice && !pendingHere && targetSimilarity >= puzzle.solutionSimilarity)),
   );
+  const won = onTarget && target?.isVia === false;
+  const atVia = onTarget && target?.isVia === true;
 
   /**
    * Today's puzzle is finished once this account has a score for it, even on a device
@@ -329,10 +375,23 @@ export function App() {
   const checkingAccount = Boolean(puzzle && puzzles && !practice && !archiveDay && !solved && account.status === "loading" && puzzleAt(puzzles, calendarDay(new Date()))?.id === puzzle.id);
   const held = Boolean(solved) && !won;
 
+  // Landing on the middle word locks it in. The marker costs no move, and the goal becomes the target.
+  useEffect(() => {
+    if (!atVia || held || checkingAccount || gaveUp) return;
+    if (moves[moves.length - 1]?.op === "via") return;
+    setMoves([...moves, { op: "via" }]);
+    try {
+      navigator.vibrate?.(30);
+    } catch {
+      // Vibration is a nicety. Some browsers refuse it.
+    }
+  }, [atVia, held, checkingAccount, gaveUp, moves]);
+
   useEffect(() => {
     if (!hydrated || !puzzle || !played || !played.ok || !won || gaveUp) return;
     if (armedPuzzle.current !== puzzle.id) return;
-    const movesUsed = played.scoredSteps.length;
+    // Undo and reset are free, so only words added or taken away count.
+    const movesUsed = played.movesUsed;
     if (movesUsed < 1 || played.equationWords.length < 1) return;
     armedPuzzle.current = null;
     const todayKey = calendarDay(new Date());
@@ -341,6 +400,7 @@ export function App() {
       setWinReport({
         start: puzzle.start,
         goal: puzzle.goal,
+        via: puzzle.via?.word ?? null,
         moves: movesUsed,
         par: puzzle.par > 0 ? puzzle.par : null,
         earned: 0,
@@ -380,6 +440,7 @@ export function App() {
     setWinReport({
       start: puzzle.start,
       goal: puzzle.goal,
+      via: puzzle.via?.word ?? null,
       moves: movesUsed,
       par: puzzle.par > 0 ? puzzle.par : null,
       earned: recorded?.earned ?? 0,
@@ -394,7 +455,8 @@ export function App() {
       boardGeneration.current = generation;
       setBoard(null);
       setBoardState("loading");
-      void submitScore({ puzzleId: puzzle.id, steps: played.scoredSteps }).then((snapshot) => {
+      const via = played.checkpoint ? { via: played.checkpoint.scoredIndex } : {};
+      void submitScore({ puzzleId: puzzle.id, steps: played.scoredSteps, ...via }).then((snapshot) => {
         if (boardGeneration.current !== generation) return;
         setBoard(snapshot);
         setBoardState(snapshot ? "ready" : "error");
@@ -421,13 +483,16 @@ export function App() {
   }, [account.account, archiveDay, gaveUp, hydrated, moves, played, practice, puzzle, puzzles, scoreLog, streakState, won]);
 
   // A score from another device closes this one. Drop a half-played line so it cannot finish.
+  // Wait until the position is settled: right after a reload the vocabulary and the nearest-word
+  // scan are still loading, and a saved winning path would look unfinished and be thrown away.
+  const settled = Boolean(played && played.ok && !pendingHere);
   useEffect(() => {
-    if (!held) return;
+    if (!held || !settled) return;
     if (moves.length === 0 && !gaveUp) return;
     setMoves([]);
     setGaveUp(false);
     setRevealed(false);
-  }, [held, moves.length, gaveUp]);
+  }, [held, settled, moves.length, gaveUp]);
 
   // Let the graph's own sparkle play for a moment before the results card opens.
   useEffect(() => {
@@ -473,14 +538,20 @@ export function App() {
   }
 
   /** A free pair for an admin. It never writes a score, a streak, or saved progress. */
-  function playTest(startRaw: string, goalRaw: string, threshold: number): string | null {
+  function playTest(startRaw: string, goalRaw: string, threshold: number, viaRaw = ""): string | null {
     if (!pack) return "Vocabulary is still loading.";
     if (!Number.isFinite(threshold) || threshold < 0 || threshold > 100) return "Threshold must be from 0 to 100.";
     const start = closestWord(pack, startRaw);
     const goal = closestWord(pack, goalRaw);
     if (!start || !goal) return "Type a start word and a goal word from the vocabulary.";
     if (start === goal) return "Pick two different words.";
-    const made = customPuzzle(start, goal, Math.round(threshold * 100) / 10000);
+    let via: string | null = null;
+    if (viaRaw.trim().length > 0) {
+      via = closestWord(pack, viaRaw);
+      if (!via) return "Type a middle word from the vocabulary, or leave it blank.";
+      if (isVariant(via, start) || isVariant(via, goal)) return "The middle word must differ from the start and the goal.";
+    }
+    const made = customPuzzle(start, goal, Math.round(threshold * 100) / 10000, via);
     setPractice(true);
     setCustom(made);
     setArchiveDay(null);
@@ -504,6 +575,7 @@ export function App() {
         vectorFor: (word) => rowFor(pack, word),
         banned: [],
         maxMoves: MAX_MOVES,
+        viaWord: puzzle.via?.word,
       },
       move,
     );
@@ -524,15 +596,16 @@ export function App() {
     const today = calendarDay(new Date());
     const todayPuzzle = puzzles ? puzzleAt(puzzles, today) : null;
     const practice = !todayPuzzle || todayPuzzle.id !== puzzle.id;
-    const scored = played.scoredSteps.length;
+    const scored = played.movesUsed;
     setShareDraft(
       shareText({
         day: archiveDay ?? today,
         start: puzzle.start,
         goal: puzzle.goal,
+        via: puzzle.via?.word ?? null,
         movesUsed: won ? scored : played.movesUsed,
         similarity: shownProgress.current,
-        equation: used.length > 0 ? formatEquation(puzzle.start, used) : "",
+        equation: used.length > 0 ? formatEquation(puzzle.start, used, viaMark(puzzle, played.checkpoint?.floor)) : "",
         won,
         points: scoreForMoves(scored),
         par: puzzle.par > 0 ? puzzle.par : null,
@@ -566,7 +639,7 @@ export function App() {
     let saveQuestion: ComponentChildren = null;
     if (staff && practice && puzzle && winReport && winReport.ranked === false) {
       const used = appliedSteps(moves);
-      const skip = new Set([puzzle.start, puzzle.goal, ...used.map((step) => step.word)]);
+      const skip = new Set([puzzle.start, puzzle.goal, ...(puzzle.via ? [puzzle.via.word] : []), ...used.map((step) => step.word)]);
       const suggested = [hereWord ?? "", ...scanned]
         .map((word) => word.trim().toLowerCase())
         .filter((word, at, all) => /^[a-z]+$/.test(word) && !skip.has(word) && all.indexOf(word) === at)
@@ -577,6 +650,7 @@ export function App() {
           start={puzzle.start}
           goal={puzzle.goal}
           steps={used}
+          via={puzzle.via && checkpoint ? { word: puzzle.via.word, at: checkpoint.floor } : null}
           threshold={puzzle.solutionSimilarity}
           suggested={suggested}
         />
@@ -587,6 +661,8 @@ export function App() {
         <TopBar
           start={puzzle?.start ?? null}
           goal={puzzle?.goal ?? null}
+          via={puzzle?.via?.word ?? null}
+          viaReached={checkpoint !== null || won || Boolean(solved)}
           streak={streakCount}
           points={rewardStats.totalPoints}
           onRewards={() => setRewardsOpen(true)}
@@ -713,13 +789,17 @@ export function App() {
   const steps = appliedSteps(moves);
   const startRow = rowFor(packState.pack, puzzle.start);
   const goalRow = rowFor(packState.pack, puzzle.goal);
+  const viaRow = puzzle.via ? rowFor(packState.pack, puzzle.via.word) : null;
+  // Each leg fills the meter on its own: from the start to the middle word, then from there to the goal.
+  const legStart = played.checkpoint ? played.checkpoint.position : startRow;
   const progress = progressTowardGoal({
-    similarity: played.similarity,
-    startSimilarity: startRow && goalRow ? cosine(startRow, goalRow) : 0,
+    similarity: targetSimilarity,
+    startSimilarity: legStart && targetRow ? cosine(legStart, targetRow) : 0,
     won,
   });
   shownProgress.current = progress;
-  const solution = puzzle.solution.length > 0 ? formatEquation(puzzle.start, puzzle.solution) : null;
+  const solution =
+    puzzle.solution.length > 0 ? formatEquation(puzzle.start, puzzle.solution, viaMark(puzzle, puzzle.via?.at)) : null;
   const outOfMoves = played.movesUsed >= MAX_MOVES;
   const locked = won || gaveUp || outOfMoves;
 
@@ -735,8 +815,18 @@ export function App() {
             goalWord={puzzle.goal}
             steps={steps}
             position={played.position}
-            similarity={played.similarity}
+            similarity={targetSimilarity}
             won={won}
+            via={
+              puzzle.via && viaRow
+                ? {
+                    word: puzzle.via.word,
+                    vector: viaRow,
+                    reached: played.checkpoint !== null,
+                    at: played.checkpoint?.floor ?? 0,
+                  }
+                : null
+            }
             lookId={rewards.look}
             captureRef={graphShot}
           />
@@ -765,8 +855,23 @@ export function App() {
               </button>
             </p>
           ) : null}
-          <Equation start={puzzle.start} steps={steps} hint={held ? null : undefined} />
-          <Meter key={`${puzzle.id}:${formKey}`} progress={held ? 1 : progress} won={won || held} />
+          <Equation
+            start={puzzle.start}
+            steps={steps}
+            hint={held ? null : puzzle.via ? `Head for ${puzzle.via.word} first` : undefined}
+            via={puzzle.via && played.checkpoint ? { word: puzzle.via.word, at: played.checkpoint.floor } : null}
+          />
+          {puzzle.via && played.checkpoint && !won && !held ? (
+            <p class="via-note" role="status">
+              Reached <strong>{puzzle.via.word}</strong>. Now on to <strong>{puzzle.goal}</strong>.
+            </p>
+          ) : null}
+          <Meter
+            key={`${puzzle.id}:${formKey}:${played.checkpoint ? "leg2" : "leg1"}`}
+            progress={held ? 1 : progress}
+            won={won || held}
+            target={target?.word ?? puzzle.goal}
+          />
           <StatusBar
             movesUsed={held && solved ? solved.moves : played.movesUsed}
             maxMoves={MAX_MOVES}
@@ -788,7 +893,7 @@ export function App() {
               error={moveError}
               locked={locked}
               busy={pendingHere && !won}
-              canUndo={played.equationWords.length > 0}
+              canUndo={played.equationWords.length > (played.checkpoint?.floor ?? 0)}
               resolveWord={(word) => closestWord(packState.pack, word) ?? word}
               onAdd={(word) => attempt({ op: "+", word })}
               onSubtract={(word) => attempt({ op: "-", word })}
@@ -811,6 +916,16 @@ export function App() {
             onRetry={resetPuzzle}
             onShare={() => {
               openShare();
+            }}
+            resetLabel={
+              !locked && played.equationWords.length > (played.checkpoint?.floor ?? 0)
+                ? played.checkpoint && puzzle.via
+                  ? `Back to ${puzzle.via.word}`
+                  : "Clear path"
+                : null
+            }
+            onReset={() => {
+              attempt({ op: "reset" });
             }}
           />
           )}

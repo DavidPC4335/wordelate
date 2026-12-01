@@ -31,12 +31,13 @@ function pathCaption(
   goalWord: string,
   steps: readonly AppliedStep[],
   recentLabels: readonly string[],
+  viaWord: string | null = null,
 ): string {
   let caption = `Path from ${startWord}`;
   for (const step of steps) {
     caption += step.op === "+" ? `, plus ${step.word}` : `, minus ${step.word}`;
   }
-  caption += ` toward ${goalWord}`;
+  caption += viaWord ? ` toward ${viaWord}, then ${goalWord}` : ` toward ${goalWord}`;
   const words = recentLabels.filter((word) => word.length > 0);
   const equation = words[0];
   const current = words[1];
@@ -86,6 +87,7 @@ export function PathView({
   position,
   similarity,
   won,
+  via = null,
   lookId,
   captureRef,
 }: {
@@ -98,6 +100,11 @@ export function PathView({
   position: Float32Array;
   similarity: number;
   won: boolean;
+  /**
+   * The middle word, on puzzles that have one. `at` is how many equation steps reached it,
+   * and is only meaningful once `reached`. `similarity` is to the current target.
+   */
+  via?: { word: string; vector: Float32Array; reached: boolean; at: number } | null;
   lookId: CosmeticId;
   captureRef?: { current: (() => GraphShot | null) | null };
 }) {
@@ -112,6 +119,8 @@ export function PathView({
   stepsRef.current = steps;
 
   const stepKey = stepKeyOf(steps);
+  /** The word the labels aim at: the middle word until reached, then the goal. */
+  const targetWord = via && !via.reached ? via.word : goalWord;
   const atStart = stepKey.length === 0;
   const equationLabel = formatEquation(startWord, steps);
   const scannedWord = !atStart && !won && scan?.key === stepKey ? scan.word : "";
@@ -140,6 +149,9 @@ export function PathView({
     const goalPoint = projectTo3(goal);
     const path = samples.map((sample) => projectTo3(sample));
     if (won && path.length > 0) path[path.length - 1] = goalPoint;
+    const viaPoint = via ? projectTo3(via.vector) : null;
+    // The step that reached the middle word is drawn on it, the same way a win is drawn on the goal.
+    if (via?.reached && viaPoint && via.at >= 1 && via.at < path.length) path[via.at] = viaPoint;
     return {
       start: projectTo3(start),
       goal: goalPoint,
@@ -149,11 +161,12 @@ export function PathView({
       recentLabels,
       atStart,
       arrived: won,
+      via: via && viaPoint ? { point: viaPoint, word: via.word, reached: via.reached } : null,
       lookId,
       look,
     };
     // stepKey changes exactly when the applied equation changes, so `steps` is current here.
-  }, [atStart, goal, goalWord, look, lookId, pack, position, recentLabels, start, startWord, stepKey, won]);
+  }, [atStart, goal, goalWord, look, lookId, pack, position, recentLabels, start, startWord, stepKey, won, via?.word, via?.vector, via?.reached, via?.at]);
 
   drawRef.current = drawState;
 
@@ -212,7 +225,7 @@ export function PathView({
       pack,
       position,
       anchors,
-      goalWord,
+      targetWord,
       LABEL_NEAR_DUPLICATE_CUTOFF,
       similarity,
       LABEL_WARM_SIMILARITY,
@@ -220,7 +233,7 @@ export function PathView({
       .then((words) => {
         if (cancel) return;
         const raw = words[0]?.trim() ?? "";
-        const word = raw.length === 0 ? "" : isVariant(raw, goalWord) ? goalWord : raw;
+        const word = raw.length === 0 ? "" : isVariant(raw, targetWord) ? targetWord : raw;
         setScan({ key, word });
       })
       .catch(() => {
@@ -229,7 +242,7 @@ export function PathView({
     return () => {
       cancel = true;
     };
-  }, [atStart, goalWord, pack, position, similarity, start, startWord, stepKey, won]);
+  }, [atStart, targetWord, pack, position, similarity, start, startWord, stepKey, won]);
 
   useEffect(() => {
     if (!won) {
@@ -241,7 +254,7 @@ export function PathView({
     return () => window.clearTimeout(timer);
   }, [won, stepKey]);
 
-  const caption = pathCaption(startWord, goalWord, steps, recentLabels);
+  const caption = pathCaption(startWord, goalWord, steps, recentLabels, via && !via.reached ? via.word : null);
 
   return (
     <div class="path-block">

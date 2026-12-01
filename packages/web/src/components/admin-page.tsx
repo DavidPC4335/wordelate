@@ -8,7 +8,7 @@ import type { CosmeticId } from "../lib/rewards.js";
 import { scoreForMoves } from "../lib/storage.js";
 import type { ScoreEntry } from "../lib/storage.js";
 import { adoptAccountScores, adoptUnlocks } from "../lib/account-store.js";
-import { autoId, shortDay } from "../lib/admin-format.js";
+import { autoId, parseViaAccepted, shortDay } from "../lib/admin-format.js";
 import { AppLink, GoogleButton } from "./account-bits.js";
 import { PageFrame } from "./account-page.js";
 
@@ -19,6 +19,11 @@ type Draft = {
   goal: string;
   similarity: string;
   accepted: string;
+  /** Optional middle word. Blank means a plain two-word question. */
+  via: string;
+  viaAccepted: string;
+  /** How many solution steps reach the middle word, as text from the picker. */
+  viaAt: string;
   steps: { op: "+" | "-"; word: string }[];
 };
 
@@ -29,6 +34,9 @@ const EMPTY: Draft = {
   goal: "",
   similarity: "75",
   accepted: "",
+  via: "",
+  viaAccepted: "",
+  viaAt: "1",
   steps: [
     { op: "-", word: "" },
     { op: "+", word: "" },
@@ -59,11 +67,16 @@ function draftFrom(slot: QuestionSlot): Draft {
     goal: slot.puzzle.goal,
     similarity: percentText(slot.puzzle.solutionSimilarity),
     accepted: slot.puzzle.accepted.join(", "),
+    via: slot.puzzle.via?.word ?? "",
+    viaAccepted: slot.puzzle.via?.accepted.join(", ") ?? "",
+    viaAt: String(slot.puzzle.via?.at ?? 1),
     steps: slot.puzzle.solution.map((step) => ({ op: step.op, word: step.word })),
   };
 }
 
-function puzzleFromDraft(draft: Draft): Puzzle | null {
+/** The question, or a sentence saying what to fix. The server checks all of it again. */
+function puzzleFromDraft(draft: Draft): Puzzle | string {
+  const general = "Use single words, a similarity from 0 to 100, 2 or 3 accepted words, and at least one step.";
   const percent = Number(draft.similarity);
   const accepted = draft.accepted.split(",").map((word) => word.trim().toLowerCase()).filter((word) => word.length > 0);
   const steps = draft.steps
@@ -72,12 +85,26 @@ function puzzleFromDraft(draft: Draft): Puzzle | null {
   const id = draft.position === null ? autoId(draft.start, draft.goal) : draft.id.trim().toLowerCase();
   const start = draft.start.trim().toLowerCase();
   const goal = draft.goal.trim().toLowerCase();
-  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id)) return null;
-  if (!/^[a-z]+$/.test(start) || !/^[a-z]+$/.test(goal)) return null;
-  if (!Number.isFinite(percent) || percent < 0 || percent > 100) return null;
-  if (accepted.length < 2 || accepted.length > 3 || accepted.some((word) => !/^[a-z]+$/.test(word))) return null;
-  if (steps.length === 0 || steps.some((step) => !/^[a-z]+$/.test(step.word))) return null;
-  return {
+  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id)) return general;
+  if (!/^[a-z]+$/.test(start) || !/^[a-z]+$/.test(goal)) return general;
+  if (!Number.isFinite(percent) || percent < 0 || percent > 100) return general;
+  if (accepted.length < 2 || accepted.length > 3 || accepted.some((word) => !/^[a-z]+$/.test(word))) return general;
+  if (steps.length === 0 || steps.some((step) => !/^[a-z]+$/.test(step.word))) return general;
+  const via = draft.via.trim().toLowerCase();
+  let middle: Puzzle["via"];
+  if (via.length > 0) {
+    if (!/^[a-z]+$/.test(via)) return "The middle word must be a single word of letters.";
+    if (via === start || via === goal) return "The middle word must differ from the start and the goal.";
+    const viaAccepted = parseViaAccepted(draft.viaAccepted);
+    if (!viaAccepted) return "Middle word: up to three other words of letters, separated by commas, or leave it blank.";
+    const at = Number(draft.viaAt);
+    if (steps.length < 2) return "A question with a middle word needs at least two solution steps.";
+    if (!Number.isInteger(at) || at < 1 || at >= steps.length) {
+      return "Pick the step where the sample solution reaches the middle word, before the last step.";
+    }
+    middle = { word: via, accepted: viaAccepted, at };
+  }
+  const puzzle: Puzzle = {
     id,
     start,
     goal,
@@ -87,6 +114,8 @@ function puzzleFromDraft(draft: Draft): Puzzle | null {
     here: goal,
     accepted,
   };
+  if (middle) puzzle.via = middle;
+  return puzzle;
 }
 
 export function AdminPage() {
@@ -129,8 +158,8 @@ export function AdminPage() {
 
   async function saveQuestion() {
     const puzzle = puzzleFromDraft(draft);
-    if (!puzzle) {
-      setError("Use single words, a similarity from 0 to 100, 2 or 3 accepted words, and at least one step.");
+    if (typeof puzzle === "string") {
+      setError(puzzle);
       return;
     }
     setBusy(true);
@@ -267,7 +296,8 @@ export function AdminPage() {
               >
                 <span class="admin-day">{shortDay(slot.day)}</span>
                 <span class="admin-pair">
-                  {slot.puzzle.start} → {slot.puzzle.goal}
+                  {slot.puzzle.start} → {slot.puzzle.via ? `${slot.puzzle.via.word} → ` : ""}
+                  {slot.puzzle.goal}
                 </span>
                 {slot.locked ? <span class="admin-lock">Locked</span> : null}
               </button>
@@ -307,6 +337,27 @@ export function AdminPage() {
           <Field label="Goal" hint="The word they are trying to reach. The sample solution is treated as landing on this word.">
             <input class="field-input" value={draft.goal} autoCapitalize="none" spellcheck={false} onInput={(event) => setDraft({ ...draft, goal: event.currentTarget.value })} />
           </Field>
+          <Field label="Middle word (optional)" hint="Players must land on this word first, then go on to the goal. Leave blank for a plain question.">
+            <input
+              class="field-input"
+              value={draft.via}
+              autoCapitalize="none"
+              spellcheck={false}
+              onInput={(event) => setDraft({ ...draft, via: event.currentTarget.value })}
+            />
+          </Field>
+          {draft.via.trim().length > 0 ? (
+            <Field label="Also counts as the middle word" hint="Up to three other words that also count as reaching it, separated by commas. Optional.">
+              <input
+                class="field-input"
+                value={draft.viaAccepted}
+                placeholder="optional"
+                autoCapitalize="none"
+                spellcheck={false}
+                onInput={(event) => setDraft({ ...draft, viaAccepted: event.currentTarget.value })}
+              />
+            </Field>
+          ) : null}
           <Field label="Threshold" hint="How close that landing has to be, as a percent. 75% is the usual bar for a win.">
             <input
               class="field-input"
@@ -326,7 +377,10 @@ export function AdminPage() {
             />
           </Field>
         </div>
-        <p class="field-hint">Sample solution. Each step adds or subtracts one word. The number of steps is the par.</p>
+        <p class="field-hint">
+          Sample solution. Each step adds or subtracts one word. The number of steps is the par.
+          {draft.via.trim().length > 0 ? " Mark the step that lands on the middle word." : ""}
+        </p>
         <ol class="admin-steps">
           {draft.steps.map((step, index) => (
             <li key={index}>
@@ -355,6 +409,17 @@ export function AdminPage() {
                   setDraft({ ...draft, steps });
                 }}
               />
+              {draft.via.trim().length > 0 && index < draft.steps.length - 1 ? (
+                <label class="check admin-via-at">
+                  <input
+                    type="radio"
+                    name="via-at"
+                    checked={draft.viaAt === String(index + 1)}
+                    onChange={() => setDraft({ ...draft, viaAt: String(index + 1) })}
+                  />
+                  <span>Lands on {draft.via.trim().toLowerCase()}</span>
+                </label>
+              ) : null}
               <button
                 type="button"
                 class="text-button"

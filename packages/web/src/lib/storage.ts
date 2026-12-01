@@ -108,8 +108,8 @@ export function loadGame(puzzleId: string): SavedGame | null {
     for (const move of record.moves) {
       if (!move || typeof move !== "object") return null;
       const op = (move as { op?: unknown }).op;
-      if (op === "undo") {
-        moves.push({ op: "undo" });
+      if (op === "undo" || op === "reset" || op === "via") {
+        moves.push({ op });
         continue;
       }
       if (op !== "+" && op !== "-") return null;
@@ -179,7 +179,7 @@ export type StreakState = {
   lastDay: string | null;
 };
 
-/** 160 points, minus 10 for each move, including an undo. Never below 0. */
+/** 160 points, minus 10 for each word added or taken away. Undo and reset are free. Never below 0. */
 export function scoreForMoves(moves: number): number {
   if (!Number.isFinite(moves) || moves <= 0) return 160;
   return Math.max(0, 160 - 10 * moves);

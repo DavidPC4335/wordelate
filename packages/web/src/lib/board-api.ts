@@ -36,7 +36,8 @@ async function readSnapshot(response: Response | null): Promise<BoardSnapshot | 
   }
 }
 
-export async function submitScore(input: { puzzleId: string; steps: readonly BoardStep[] }): Promise<BoardSnapshot | null> {
+/** `via` is how many steps reached the middle word. Left out on puzzles without one. */
+export async function submitScore(input: { puzzleId: string; steps: readonly BoardStep[]; via?: number }): Promise<BoardSnapshot | null> {
   const response = await postJson("/api/score", input, true);
   return readSnapshot(response);
 }

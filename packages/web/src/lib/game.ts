@@ -14,6 +14,7 @@ export type PlayInput = {
   vectorFor: VectorFor;
   banned: readonly string[];
   maxMoves: number;
+  viaWord?: string;
 };
 
 export type CommitResult =
@@ -81,6 +82,8 @@ export function shareText(input: {
   day: string;
   start: string;
   goal: string;
+  /** The middle word, on puzzles that have one. */
+  via?: string | null;
   movesUsed: number;
   similarity: number;
   equation: string;
@@ -97,9 +100,11 @@ export function shareText(input: {
     lines.push(`${title}: ${input.points} ${input.points === 1 ? "point" : "points"}!`);
     const par = input.par ? ` (par ${input.par})` : "";
     const streak = !input.practice && input.streak >= 2 ? ` ${input.streak} day streak.` : "";
-    lines.push(`I got from ${input.start} to ${input.goal} in ${moves}${par}.${streak}`);
+    const route = input.via ? `${input.start} via ${input.via} to ${input.goal}` : `${input.start} to ${input.goal}`;
+    lines.push(`I got from ${route} in ${moves}${par}.${streak}`);
   } else {
-    lines.push(`${title}: ${input.start}→${input.goal}`);
+    const pair = input.via ? `${input.start}→${input.via}→${input.goal}` : `${input.start}→${input.goal}`;
+    lines.push(`${title}: ${pair}`);
     lines.push(`${formatPercent(input.similarity)}% of the way there in ${input.movesUsed}/${MAX_MOVES} moves.`);
   }
   const equation = input.equation.trim();
@@ -184,8 +189,25 @@ export function hereLabel(won: boolean, goal: string, nearest: string | null): s
 
 export function appliedSteps(moves: readonly Move[]): AppliedStep[] {
   const stack: AppliedStep[] = [];
+  // Reset clears back to the middle word once it is reached, never past it.
+  let floor = 0;
   for (const move of moves) {
+    if (move.op === "via") {
+      floor = stack.length;
+      continue;
+    }
     if (move.op === "undo") {
+      if (stack.length > floor) stack.pop();
+      continue;
+    }
+    if (move.op === "reset") {
+      stack.length = Math.min(stack.length, floor);
+      continue;
+    }
+    const top = stack[stack.length - 1];
+    const typed = move.word?.trim().toLowerCase() ?? "";
+    // Typing the opposite of the last step takes it back, as replay does.
+    if (top && stack.length > floor && top.word === typed && top.op !== move.op) {
       stack.pop();
       continue;
     }
@@ -197,13 +219,36 @@ export function appliedSteps(moves: readonly Move[]): AppliedStep[] {
   return stack;
 }
 
-export function formatEquation(start: string, steps: readonly AppliedStep[]): string {
+/**
+ * "apple + x − y". With a middle word, it sits after the step that reached it:
+ * "apple + x → tree − y". `via.at` counts equation steps, not moves.
+ */
+export function formatEquation(
+  start: string,
+  steps: readonly AppliedStep[],
+  via?: { word: string; at: number } | null,
+): string {
   let text = start;
-  for (const step of steps) {
+  steps.forEach((step, index) => {
+    if (via && index === via.at) text += ` → ${via.word}`;
     const sign = step.op === "+" ? "+" : "−";
     text += ` ${sign} ${step.word}`;
-  }
+  });
   return text;
+}
+
+/** Where the player is headed now: the middle word until it is reached, then the goal. */
+export function currentTarget(
+  puzzle: { goal: string; accepted: readonly string[]; via?: { word: string; accepted: readonly string[] } },
+  reachedVia: boolean,
+): { word: string; accepted: readonly string[]; isVia: boolean } {
+  if (puzzle.via && !reachedVia) return { word: puzzle.via.word, accepted: puzzle.via.accepted, isVia: true };
+  return { word: puzzle.goal, accepted: puzzle.accepted, isVia: false };
+}
+
+/** True once the player has reached the middle word on this board. */
+export function hasViaMarker(moves: readonly Move[]): boolean {
+  return moves.some((move) => move.op === "via");
 }
 
 export function describeMoveError(error: string): string {
@@ -211,7 +256,9 @@ export function describeMoveError(error: string): string {
     case "Unknown word":
       return "That word isn’t in the vocabulary.";
     case "Banned operand":
-      return "You can’t use the start word, the goal, or an obvious variant.";
+      return "You can’t use the start word, the goal, the middle word, or an obvious variant.";
+    case "Middle word is locked":
+      return "You’ve reached the middle word. Steps before it can’t be undone.";
     case "Word already used":
       return "That word is already in the equation.";
     case "Move limit exceeded":
@@ -226,14 +273,14 @@ export function describeMoveError(error: string): string {
 }
 
 function normalizeMove(move: Move): Move {
-  if (move.op === "undo") return { op: "undo" };
+  if (move.op === "undo" || move.op === "reset" || move.op === "via") return { op: move.op };
   return { op: move.op, word: (move.word ?? "").trim().toLowerCase() };
 }
 
 /** Validate one more move with replay(), which also enforces undo and bans. */
 export function commitMove(input: PlayInput, move: Move): CommitResult {
   const next = normalizeMove(move);
-  if (next.op !== "undo" && (next.word === undefined || next.word.length === 0)) {
+  if ((next.op === "+" || next.op === "-") && (next.word === undefined || next.word.length === 0)) {
     return { ok: false, error: "Missing word" };
   }
   const moves = [...input.moves, next];

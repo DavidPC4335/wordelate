@@ -42,7 +42,7 @@ export function AccountButton({
   onPlayTest,
   onAdmin,
 }: {
-  onPlayTest?: (start: string, goal: string, threshold: number) => string | null;
+  onPlayTest?: (start: string, goal: string, threshold: number, via?: string) => string | null;
   onAdmin?: () => void;
 }) {
   const account = useAccount();
@@ -67,6 +67,7 @@ export function AccountButton({
 
   const [start, setStart] = useState("");
   const [goal, setGoal] = useState("");
+  const [via, setVia] = useState("");
   const [threshold, setThreshold] = useState("75");
   const [playError, setPlayError] = useState<string | null>(null);
   const profile = account.account?.profile ?? null;
@@ -113,11 +114,12 @@ export function AccountButton({
                   class="admin-menu"
                   onSubmit={(event) => {
                     event.preventDefault();
-                    const message = onPlayTest(start, goal, Number(threshold));
+                    const message = onPlayTest(start, goal, Number(threshold), via);
                     setPlayError(message);
                     if (message === null) {
                       setStart("");
                       setGoal("");
+                      setVia("");
                       setThreshold("75");
                       setOpen(false);
                     }
@@ -136,6 +138,19 @@ export function AccountButton({
                       placeholder="paris"
                       onInput={(event) => setStart(event.currentTarget.value)}
                     />
+                  </label>
+                  <label class="field">
+                    <span class="field-label">Middle word (optional)</span>
+                    <input
+                      class="field-input"
+                      value={via}
+                      autoCapitalize="none"
+                      autoComplete="off"
+                      spellcheck={false}
+                      placeholder="tokyo"
+                      onInput={(event) => setVia(event.currentTarget.value)}
+                    />
+                    <span class="field-hint">Land here first, then go on to the goal.</span>
                   </label>
                   <label class="field">
                     <span class="field-label">Goal</span>

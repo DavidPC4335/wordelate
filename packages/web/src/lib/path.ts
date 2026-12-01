@@ -19,6 +19,11 @@ export type PathDrawState = {
   atStart: boolean;
   /** Latest point has been drawn on the goal, because this position wins. */
   arrived: boolean;
+  /**
+   * The middle word, on puzzles that have one. Until it is reached it is the target:
+   * the ring breathes around it. Once reached, the path is drawn through it.
+   */
+  via?: { point: Point3; word: string; reached: boolean } | null;
   /** The equipped cosmetic. Changes colors only, never positions. */
   lookId: string;
   look: SceneLook;

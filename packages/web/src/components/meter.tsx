@@ -9,7 +9,7 @@ type Change = { id: number; points: number };
  * green on a win. Each move pops a "+8" or "-5" so progress is felt, not just read.
  * Mount it with a key per puzzle so a fresh board never shows a stale change.
  */
-export function Meter({ progress, won }: { progress: number; won: boolean }) {
+export function Meter({ progress, won, target = "the goal" }: { progress: number; won: boolean; target?: string }) {
   const percent = formatPercent(progress);
   const fill = Math.min(100, Math.max(0, progress * 100));
   const previous = useRef(progress);
@@ -52,7 +52,7 @@ export function Meter({ progress, won }: { progress: number; won: boolean }) {
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={Number(percent)}
-        aria-valuetext={`${percent}% toward the goal, ${label}`}
+        aria-valuetext={`${percent}% toward ${target}, ${label}`}
       >
         <div class="meter-fill" style={{ width: `${fill}%` }} />
       </div>

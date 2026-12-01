@@ -88,6 +88,12 @@ export function BoardDialog({
               <span class="board-day-pair">
                 <span class="pair-chip pair-start">{current.puzzle.start}</span>
                 <ArrowIcon size={16} />
+                {current.puzzle.via ? (
+                  <>
+                    <span class="pair-chip pair-via">{current.puzzle.via.word}</span>
+                    <ArrowIcon size={16} />
+                  </>
+                ) : null}
                 <span class="pair-chip pair-goal">{current.puzzle.goal}</span>
               </span>
             </div>

@@ -14,6 +14,8 @@ export function Result({
   onGiveUp,
   onRetry,
   onShare,
+  resetLabel = null,
+  onReset,
 }: {
   won: boolean;
   gaveUp: boolean;
@@ -23,6 +25,9 @@ export function Result({
   onGiveUp: () => void;
   onRetry: () => void;
   onShare: () => void;
+  /** Shown while there is a path to clear. Null hides it. Clearing is free. */
+  resetLabel?: string | null;
+  onReset?: () => void;
 }) {
   const [sure, setSure] = useState(false);
   const finished = won || gaveUp || outOfMoves;
@@ -76,6 +81,11 @@ export function Result({
           </>
         ) : (
           <>
+            {resetLabel && onReset ? (
+              <button type="button" class="text-button" onClick={onReset} title="Clear the path. Moves already made still count.">
+                {resetLabel}
+              </button>
+            ) : null}
             <button type="button" class="text-button" onClick={() => setSure(true)}>
               Give up
             </button>

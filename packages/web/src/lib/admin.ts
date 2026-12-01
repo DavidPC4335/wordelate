@@ -74,7 +74,20 @@ export type AdminOverview = {
 /** The windows an admin can rank players over, in days. */
 export const TOP_WINDOWS = [7, 30, 90] as const;
 export type TopWindow = (typeof TOP_WINDOWS)[number];
+/** How many cards the page shows, and how many players the endpoint sends when not asked. */
 export const TOP_PLAYERS = 5;
+/** The most players one request may ask for. */
+export const TOP_PLAYERS_MAX = 20;
+/** The page asks for this many, so a player left off the cards is replaced by the next one. */
+export const TOP_PLAYERS_FETCH = 15;
+
+/** How many players to send: the default when not given, null when it is not a whole number from 1 to the max. */
+export function topLimitFrom(value: string | null): number | null {
+  if (value === null) return TOP_PLAYERS;
+  if (!/^\d{1,2}$/.test(value)) return null;
+  const limit = Number(value);
+  return limit >= 1 && limit <= TOP_PLAYERS_MAX ? limit : null;
+}
 
 export function topWindowFrom(value: unknown): TopWindow | null {
   const days = typeof value === "string" && /^\d{1,3}$/.test(value) ? Number(value) : value;
@@ -98,6 +111,9 @@ export type TopPlayer = {
     start: string;
     goal: string;
     steps: { op: "+" | "-"; word: string }[];
+    /** The middle word and how many steps reached it, on a day that had one. */
+    via?: string;
+    viaAt?: number;
   };
 };
 

@@ -7,6 +7,7 @@ import {
   isSuperadmin,
   normalizeEmail,
   positionForDay,
+  topLimitFrom,
   topWindowFrom,
 } from "../lib/admin.js";
 import type { AdminOverview, AdminPerson, AuditEntry, QuestionSlot } from "../lib/admin.js";
@@ -103,14 +104,22 @@ async function overview(deps: AccountDeps, user: UserRow, role: "admin" | "super
   };
 }
 
-function puzzleFrom(value: unknown): Puzzle | null {
+/** The lowest page level the schedule serves to. 2 is the first that plays middle words. */
+export const MIN_CLIENT = 2;
+
+/** A middle-word problem is worth naming. Anything else keeps the general message. */
+function puzzleFrom(value: unknown): Puzzle | { error: string } {
   try {
     const parsed = parsePuzzleFile([value]);
-    return parsed[0] ?? null;
-  } catch {
-    return null;
+    return parsed[0] ?? { error: GENERAL_QUESTION_ERROR };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "";
+    if (/middle/.test(message)) return { error: message.replace(/^Puzzle \S+ /, "The ") + "." };
+    return { error: GENERAL_QUESTION_ERROR };
   }
 }
+
+const GENERAL_QUESTION_ERROR = "That question needs an id, a start, a goal, a solution and 2 or 3 accepted words.";
 
 /** The public schedule: today and earlier, so tomorrow's answer is not in the page. */
 export async function handleSchedule(deps: AccountDeps, seed: readonly Puzzle[]): Promise<Response> {
@@ -118,7 +127,7 @@ export async function handleSchedule(deps: AccountDeps, seed: readonly Puzzle[])
   const today = calendarDay(new Date(now));
   try {
     const stack = await ensureSchedule(deps.sql, seed, now);
-    return json({ epoch: "2026-11-20", today, puzzles: publicStack(stack, today) }, 200);
+    return json({ epoch: "2026-11-20", today, minClient: MIN_CLIENT, puzzles: publicStack(stack, today) }, 200);
   } catch (error) {
     console.error(JSON.stringify({ event: "schedule", message: error instanceof Error ? error.message : "failed" }));
     return fail(503, "The puzzles are unavailable.");
@@ -142,10 +151,12 @@ export async function handleAdmin(
   if (path === "/api/admin/top" && request.method === "GET") {
     const days = topWindowFrom(url.searchParams.get("days"));
     if (!days) return fail(400, "Pick 7, 30 or 90 days.");
+    const limit = topLimitFrom(url.searchParams.get("limit"));
+    if (!limit) return fail(400, "Ask for 1 to 20 players.");
     const allowed = await allowHit(deps.sql, `admin-top:${user.id}:${Math.floor(now / HOUR_MS)}`, TOP_READ_LIMIT, now, HOUR_MS);
     if (!allowed) return fail(429, "Too many requests. Try again later.");
     try {
-      return json(await topPlayers(deps.sql, archive, days, today), 200);
+      return json(await topPlayers(deps.sql, archive, days, today, limit), 200);
     } catch (error) {
       console.error(JSON.stringify({ event: "top-players", message: error instanceof Error ? error.message : "failed" }));
       return fail(503, "The rankings are unavailable.");
@@ -211,7 +222,7 @@ export async function handleAdmin(
 
   if (path === "/api/admin/questions") {
     const puzzle = puzzleFrom(input.puzzle);
-    if (!puzzle) return fail(400, "That question needs an id, a start, a goal, a solution and 2 or 3 accepted words.");
+    if ("error" in puzzle) return fail(400, puzzle.error);
     const position = input.position === undefined || input.position === null ? null : input.position;
     if (position !== null && (typeof position !== "number" || !Number.isInteger(position))) {
       return fail(400, "That day is not on the schedule.");

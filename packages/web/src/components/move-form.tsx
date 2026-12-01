@@ -158,7 +158,7 @@ export function MoveForm({
           type="button"
           class="op op-undo"
           aria-label="Undo last move"
-          title="Undo (counts as a move)"
+          title="Undo (free)"
           disabled={held || !canUndo}
           onClick={onUndo}
         >

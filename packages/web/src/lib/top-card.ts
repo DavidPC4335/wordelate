@@ -136,15 +136,21 @@ function shrinkToFit(ctx: CanvasRenderingContext2D, text: string, weight: number
 
 type Chip = { label: string; fill: string; deep: string };
 
+/** The middle word's chip. Gold, as it is in the game. */
+const VIA_FILL = "#ffc233";
+const VIA_DEEP = "#d99100";
+
 function chipsFor(bestDay: TopPlayer["bestDay"]): Chip[] {
-  return [
-    { label: bestDay.start, fill: PRIMARY, deep: PRIMARY_DEEP },
-    ...bestDay.steps.map((step) =>
+  const chips: Chip[] = [{ label: bestDay.start, fill: PRIMARY, deep: PRIMARY_DEEP }];
+  bestDay.steps.forEach((step, index) => {
+    if (bestDay.via && index === bestDay.viaAt) chips.push({ label: `✓ ${bestDay.via}`, fill: VIA_FILL, deep: VIA_DEEP });
+    chips.push(
       step.op === "+"
         ? { label: `+ ${step.word}`, fill: ADD, deep: ADD_DEEP }
         : { label: `− ${step.word}`, fill: SUB, deep: SUB_DEEP },
-    ),
-  ];
+    );
+  });
+  return chips;
 }
 
 /** Lay the chips out in centred rows inside the box. Smaller chips when they would not fit. */
@@ -192,41 +198,48 @@ function drawChips(ctx: CanvasRenderingContext2D, chips: readonly Chip[], left: 
   }
 }
 
-/** "start → goal", with the arrow drawn, since the display font has no arrow. */
-function drawPair(ctx: CanvasRenderingContext2D, start: string, goal: string, cx: number, baseline: number, max: number): void {
+/**
+ * "start → goal", or "start → via → goal", with the arrows drawn, since the display font has no arrow.
+ */
+function drawPair(ctx: CanvasRenderingContext2D, words: readonly string[], cx: number, baseline: number, max: number): void {
   let size = 46;
   let arrow = 0;
   let total = 0;
+  const arrows = Math.max(words.length - 1, 0);
+  const widthOf = (list: readonly string[]) => list.reduce((sum, word) => sum + ctx.measureText(word).width, 0);
   for (; size >= 26; size -= 2) {
     ctx.font = `600 ${size}px ${DISPLAY}`;
     arrow = size * 1.3;
-    total = ctx.measureText(start).width + ctx.measureText(goal).width + arrow;
+    total = widthOf(words) + arrow * arrows;
     if (total <= max) break;
   }
-  const left = fit(ctx, start, (max - arrow) / 2);
-  const right = fit(ctx, goal, (max - arrow) / 2);
-  total = ctx.measureText(left).width + ctx.measureText(right).width + arrow;
+  const share = (max - arrow * arrows) / Math.max(words.length, 1);
+  const shown = words.map((word) => fit(ctx, word, share));
+  total = widthOf(shown) + arrow * arrows;
   let x = cx - total / 2;
   ctx.textAlign = "left";
   ctx.textBaseline = "alphabetic";
   ctx.fillStyle = INK;
-  ctx.fillText(left, x, baseline);
-  x += ctx.measureText(left).width;
   const mid = baseline - size * 0.33;
-  const a0 = x + size * 0.28;
-  const a1 = x + arrow - size * 0.28;
-  ctx.strokeStyle = PRIMARY;
-  ctx.lineWidth = size * 0.12;
-  ctx.lineCap = "round";
-  ctx.lineJoin = "round";
-  ctx.beginPath();
-  ctx.moveTo(a0, mid);
-  ctx.lineTo(a1, mid);
-  ctx.moveTo(a1 - size * 0.26, mid - size * 0.24);
-  ctx.lineTo(a1, mid);
-  ctx.lineTo(a1 - size * 0.26, mid + size * 0.24);
-  ctx.stroke();
-  ctx.fillText(right, x + arrow, baseline);
+  shown.forEach((word, index) => {
+    ctx.fillText(word, x, baseline);
+    x += ctx.measureText(word).width;
+    if (index === shown.length - 1) return;
+    const a0 = x + size * 0.28;
+    const a1 = x + arrow - size * 0.28;
+    ctx.strokeStyle = PRIMARY;
+    ctx.lineWidth = size * 0.12;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.beginPath();
+    ctx.moveTo(a0, mid);
+    ctx.lineTo(a1, mid);
+    ctx.moveTo(a1 - size * 0.26, mid - size * 0.24);
+    ctx.lineTo(a1, mid);
+    ctx.lineTo(a1 - size * 0.26, mid + size * 0.24);
+    ctx.stroke();
+    x += arrow;
+  });
   ctx.textAlign = "center";
 }
 
@@ -408,7 +421,10 @@ export async function drawCard(view: TopPlayersView, player: TopPlayer, picture:
   ctx.font = `800 24px ${BODY}`;
   ctx.fillStyle = INK_SOFT;
   ctx.fillText(fit(ctx, `BEST DAY · ${when} · ${moves}`.toUpperCase(), boxW - 60), cx, boxY + 52);
-  drawPair(ctx, player.bestDay.start, player.bestDay.goal, cx, boxY + 112, boxW - 80);
+  const route = player.bestDay.via
+    ? [player.bestDay.start, player.bestDay.via, player.bestDay.goal]
+    : [player.bestDay.start, player.bestDay.goal];
+  drawPair(ctx, route, cx, boxY + 112, boxW - 80);
   const chipsTop = boxY + 140;
   drawChips(ctx, chipsFor(player.bestDay), boxX + 32, chipsTop, boxW - 64, boxY + boxH - 28 - chipsTop);
 
@@ -439,10 +455,13 @@ export function saveBlob(blob: Blob, name: string): void {
 }
 
 /**
- * The ranking without the players left out on this page. Everyone below moves up a place.
- * Nothing is sent to the server; a reload or another window shows everyone again.
+ * The first `count` players not left out on this page, numbered again from 1. A player
+ * below the cards moves up to fill a gap. Nothing is sent to the server.
  */
-export function withoutHidden(view: TopPlayersView, hidden: ReadonlySet<number>): TopPlayersView {
-  const players = view.players.filter((player) => !hidden.has(player.place)).map((player, index) => ({ ...player, place: index + 1 }));
+export function withoutHidden(view: TopPlayersView, hidden: ReadonlySet<number>, count: number): TopPlayersView {
+  const players = view.players
+    .filter((player) => !hidden.has(player.place))
+    .slice(0, count)
+    .map((player, index) => ({ ...player, place: index + 1 }));
   return { ...view, players };
 }

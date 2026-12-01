@@ -40,6 +40,17 @@ export function nextDayKey(day: string): string {
 }
 
 /** Two or three lowercase words, or null when the text is not that. */
+/** Up to three other words that also count as reaching the middle word. Blank is fine. */
+export function parseViaAccepted(text: string): string[] | null {
+  const words = text
+    .split(/[,\s]+/)
+    .map((word) => word.trim().toLowerCase())
+    .filter((word) => word.length > 0);
+  if (words.length > 3) return null;
+  if (words.some((word) => !/^[a-z]+$/.test(word))) return null;
+  return [...new Set(words)].length === words.length ? words : null;
+}
+
 export function parseAccepted(text: string): string[] | null {
   const words = text
     .split(/[,\s]+/)

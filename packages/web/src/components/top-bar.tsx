@@ -2,11 +2,21 @@ import { AccountButton } from "./account-popover.js";
 import { ArrowIcon, BoardIcon, FlameIcon, HelpIcon, StarIcon } from "./icons.js";
 
 /** The question. Always in the header so the player never loses track of the goal. */
-function Question({ start, goal }: { start: string; goal: string }) {
+function Question({ start, goal, via, viaReached }: { start: string; goal: string; via: string | null; viaReached: boolean }) {
+  const label = via ? `Get from ${start} to ${via}, then to ${goal}` : `Get from ${start} to ${goal}`;
   return (
-    <h2 class="question" aria-label={`Get from ${start} to ${goal}`}>
+    <h2 class={via ? "question question-via" : "question"} aria-label={label}>
       <span class="q-word q-start">{start}</span>
       <ArrowIcon class="q-arrow" size={22} />
+      {via ? (
+        <>
+          <span class={viaReached ? "q-word q-via q-via-done" : "q-word q-via"}>
+            {via}
+            {viaReached ? <span class="q-tick" aria-hidden="true">✓</span> : null}
+          </span>
+          <ArrowIcon class="q-arrow" size={22} />
+        </>
+      ) : null}
       <span class="q-word q-goal">{goal}</span>
     </h2>
   );
@@ -15,6 +25,8 @@ function Question({ start, goal }: { start: string; goal: string }) {
 export function TopBar({
   start,
   goal,
+  via = null,
+  viaReached = false,
   streak,
   points,
   onRewards,
@@ -25,13 +37,16 @@ export function TopBar({
 }: {
   start: string | null;
   goal: string | null;
+  /** The middle word, on puzzles that have one. */
+  via?: string | null;
+  viaReached?: boolean;
   streak: number;
   points: number;
   onRewards: () => void;
   onBoard: () => void;
   onHelp: () => void;
   /** Present only for an account the server says is an admin. Starts a pair without saving a score. */
-  onPlayTest?: (start: string, goal: string, threshold: number) => string | null;
+  onPlayTest?: (start: string, goal: string, threshold: number, via?: string) => string | null;
   /** Present only for an account the server says is an admin. Opens the admin page. */
   onAdmin?: () => void;
 }) {
@@ -40,7 +55,7 @@ export function TopBar({
       <h1 class="brand">
         <img class="brand-logo" src="/brand/wordmark.png" alt="Wordelate" />
       </h1>
-      {start && goal ? <Question start={start} goal={goal} /> : <span class="question-gap" />}
+      {start && goal ? <Question start={start} goal={goal} via={via} viaReached={viaReached} /> : <span class="question-gap" />}
       <div class="tools">
         <button
           type="button"

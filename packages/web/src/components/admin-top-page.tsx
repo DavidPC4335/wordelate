@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { adminApi } from "../lib/account-api.js";
-import { TOP_WINDOWS } from "../lib/admin.js";
+import { TOP_PLAYERS, TOP_PLAYERS_FETCH, TOP_WINDOWS } from "../lib/admin.js";
 import type { TopPlayer, TopPlayersView, TopWindow } from "../lib/admin.js";
 import { shortDay } from "../lib/admin-format.js";
 import { canvasToPng, cardFileName, drawCard, loadPicture, ordinal, saveBlob, windowLabel, withoutHidden } from "../lib/top-card.js";
@@ -44,7 +44,7 @@ export function AdminTopPage() {
     setView(null);
     setHidden(new Set());
     setError(null);
-    void adminApi.topPlayers(days).then((reply) => {
+    void adminApi.topPlayers(days, TOP_PLAYERS_FETCH).then((reply) => {
       if (!live) return;
       if (!reply.ok) {
         if (reply.status === 401) setStatus("out");
@@ -63,7 +63,7 @@ export function AdminTopPage() {
     };
   }, [days]);
 
-  const shown = useMemo(() => (view ? withoutHidden(view, hidden) : null), [view, hidden]);
+  const shown = useMemo(() => (view ? withoutHidden(view, hidden, TOP_PLAYERS) : null), [view, hidden]);
 
   // Draw the cards again whenever the list changes, since every place number is on the image.
   useEffect(() => {
@@ -135,6 +135,9 @@ export function AdminTopPage() {
     );
   }
 
+  // Original places of the players now on a card, in order. The rest wait to fill a gap.
+  const onCards = view ? view.players.filter((player) => !hidden.has(player.place)).slice(0, TOP_PLAYERS).map((player) => player.place) : [];
+  const listed = view ? view.players.filter((player) => hidden.has(player.place) || onCards.includes(player.place)) : [];
   const ready = shown !== null && drawn?.shown === shown && drawn.cards.length === shown.players.length;
   const cards = ready ? drawn.cards : [];
 
@@ -174,13 +177,13 @@ export function AdminTopPage() {
         </div>
         {view ? (
           <p class="card-note">
-            {shortDay(view.from)} – {shortDay(view.to)} · {view.players.length === 0 ? "nobody yet" : `top ${view.players.length}`}
+            {shortDay(view.from)} – {shortDay(view.to)} · {view.players.length === 0 ? "nobody yet" : `top ${shown?.players.length ?? 0}`}
           </p>
         ) : null}
         {view && view.players.length > 0 ? (
           <>
             <ul class="top-picks" aria-label="Players on the cards">
-              {view.players.map((player) => (
+              {listed.map((player) => (
                 <li key={player.place}>
                   <label class="check">
                     <input type="checkbox" checked={!hidden.has(player.place)} onChange={() => toggle(player.place)} />
@@ -192,7 +195,8 @@ export function AdminTopPage() {
               ))}
             </ul>
             <p class="card-note">
-              Untick a player to leave them off the cards. The players below move up a place. This only changes this page and resets when you reload it.
+              Untick a player to leave them off the cards. Everyone below moves up a place, and the next highest player fills the last card.
+              This only changes this page and resets when you reload it.
             </p>
           </>
         ) : null}
@@ -224,7 +228,7 @@ export function AdminTopPage() {
       {shown && ready ? (
         <ol class="top-cards">
           {cards.map((card, index) => {
-            const original = view?.players.filter((player) => !hidden.has(player.place))[index]?.place;
+            const original = onCards[index];
             return (
               <li key={original ?? card.player.place} class="top-card">
                 <img

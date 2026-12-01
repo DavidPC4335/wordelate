@@ -9,6 +9,8 @@ import { Modal } from "./modal.js";
 export type WinReport = {
   start: string;
   goal: string;
+  /** The middle word, on puzzles that have one. */
+  via?: string | null;
   moves: number;
   par: number | null;
   earned: number;
@@ -110,7 +112,13 @@ function WinBody({
         {rating.title}
       </h2>
       <p class="win-sub">
-        <strong>{report.start}</strong> <ArrowIcon size={16} /> <strong>{report.goal}</strong> in{" "}
+        <strong>{report.start}</strong> <ArrowIcon size={16} />{" "}
+        {report.via ? (
+          <>
+            <strong>{report.via}</strong> <ArrowIcon size={16} />{" "}
+          </>
+        ) : null}
+        <strong>{report.goal}</strong> in{" "}
         {report.moves} {report.moves === 1 ? "move" : "moves"}
         {report.par ? ` (par ${report.par})` : ""}
       </p>

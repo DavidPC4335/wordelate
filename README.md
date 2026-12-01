@@ -1,6 +1,6 @@
 # Wordelate
 
-Wordelate is a daily word-vector puzzle. Everyone shares a start word and a goal word. Each move adds or subtracts another word. A meter shows the cosine similarity of where you are to the goal. Undo counts as a move. Sixteen moves is the cap.
+Wordelate is a daily word-vector puzzle. Everyone shares a start word and a goal word. Each move adds or subtracts another word. A meter shows the cosine similarity of where you are to the goal. Undo and clearing the path are free, but a word you took back still counted when you played it. Sixteen moves is the cap. A puzzle may also have a middle word to land on before the goal.
 
 The embeddings are word2vec Google News, 300 dimensions, L2-normalized, stored as symmetric per-vector int8. The browser does the move math. The Worker does the exact nearest-word scan over those int8 rows. Vectorize, KV, and R2 are not part of the design.
 
@@ -48,7 +48,7 @@ word-math-game/
 | --- | --- |
 | `timezone` | Puzzle dates. `America/New_York`. Midnight Eastern is the reset. The browser does not pick the date. |
 | `vocabSize` | 40,000 words. |
-| `maxMoves` | Player cap, 16. Undo counts. Generator par is a separate, smaller number. |
+| `maxMoves` | Player cap, 16. Undo and reset are free. Generator par is a separate, smaller number. |
 | `similarityBand` | Direct start–goal cosine must sit in this range, or the pair is dropped. |
 | `minSolvableSimilarity` | A path is a solution only at or above this cosine. |
 | `thresholdSlack` | Published threshold is the best cosine minus this slack. |

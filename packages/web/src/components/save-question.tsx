@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "preact/hooks";
 import { adminApi } from "../lib/account-api.js";
 import type { AdminOverview } from "../lib/admin.js";
-import { autoId, freeId, nextDayKey, parseAccepted, shortDay } from "../lib/admin-format.js";
+import { autoId, freeId, nextDayKey, parseAccepted, parseViaAccepted, shortDay } from "../lib/admin-format.js";
 import type { AppliedStep } from "../lib/game.js";
 import type { Puzzle } from "../lib/puzzles.js";
 
@@ -15,12 +15,15 @@ export function SaveQuestion({
   start,
   goal,
   steps,
+  via = null,
   threshold,
   suggested,
 }: {
   start: string;
   goal: string;
   steps: readonly AppliedStep[];
+  /** The middle word and how many of `steps` reached it, when the playtest had one. */
+  via?: { word: string; at: number } | null;
   /** 0 to 1. */
   threshold: number;
   /** Words near where the solution landed, offered as the accepted words. */
@@ -28,6 +31,7 @@ export function SaveQuestion({
 }) {
   const [loaded, setLoaded] = useState<Loaded>({ status: "loading" });
   const [accepted, setAccepted] = useState(suggested.join(", "));
+  const [viaAccepted, setViaAccepted] = useState("");
   const [choice, setChoice] = useState<string>("end");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -70,6 +74,11 @@ export function SaveQuestion({
       setError("There is no solution to save yet.");
       return;
     }
+    const viaWords = via ? parseViaAccepted(viaAccepted) : [];
+    if (!viaWords) {
+      setError("Middle word: up to three other words of letters, separated by commas, or leave it blank.");
+      return;
+    }
     const puzzle: Puzzle = {
       id,
       start,
@@ -80,6 +89,8 @@ export function SaveQuestion({
       here: goal,
       accepted: words,
     };
+    // The id stays start-goal, the same shape every question has always had.
+    if (via) puzzle.via = { word: via.word, accepted: viaWords, at: via.at };
     setBusy(true);
     setError(null);
     const reply = await adminApi.insertQuestion(position, puzzle);
@@ -123,7 +134,7 @@ export function SaveQuestion({
       ) : (
         <>
           <p class="field-hint">
-            {start} → {goal} in {steps.length} {steps.length === 1 ? "step" : "steps"}, with a {Math.round(threshold * 10000) / 100}%
+            {start} → {via ? `${via.word} → ` : ""}{goal} in {steps.length} {steps.length === 1 ? "step" : "steps"}, with a {Math.round(threshold * 10000) / 100}%
             threshold. The id will be <strong>{id}</strong>.
           </p>
           <label class="field">
@@ -139,6 +150,21 @@ export function SaveQuestion({
             />
             <span class="field-hint">Two or three other words that also count as a win, separated by commas.</span>
           </label>
+          {via ? (
+            <label class="field">
+              <span class="field-label">Also counts as {via.word}</span>
+              <input
+                class="field-input"
+                value={viaAccepted}
+                placeholder="optional"
+                autoCapitalize="none"
+                autoComplete="off"
+                spellcheck={false}
+                onInput={(event) => setViaAccepted(event.currentTarget.value)}
+              />
+              <span class="field-hint">Up to three words that also count as reaching {via.word}. Reached after step {via.at}.</span>
+            </label>
+          ) : null}
           <label class="field">
             <span class="field-label">Day</span>
             <select class="field-input" value={choice} onChange={(event) => setChoice(event.currentTarget.value)}>

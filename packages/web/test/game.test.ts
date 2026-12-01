@@ -211,7 +211,7 @@ describe("moves", () => {
     const inverse = commitMove({ ...input, moves: first.moves }, { op: "-", word: "cat" });
     expect(inverse.ok).toBe(true);
     if (!inverse.ok) return;
-    expect(inverse.result.movesUsed).toBe(2);
+    expect(inverse.result.movesUsed).toBe(1);
     expect(inverse.result.equationWords).toEqual([]);
     expect(inverse.result.scoredSteps).toEqual([
       { op: "+", word: "cat" },

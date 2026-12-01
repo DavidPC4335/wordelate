@@ -1,4 +1,3 @@
-import { TOP_PLAYERS } from "../lib/admin.js";
 import type { TopPlayer, TopPlayersView, TopWindow } from "../lib/admin.js";
 import { parseAnswer, retentionStart, shiftDay } from "../lib/standings.js";
 import type { BoardAnswer } from "../lib/standings.js";
@@ -134,10 +133,16 @@ async function mapLimited<T, R>(items: readonly T[], limit: number, work: (item:
 }
 
 /**
- * The top players over the last `days` days, today included. Only signed-in players can be
+ * The top `limit` players over the last `days` days, today included. Only signed-in players can be
  * ranked, since an anonymous entry has no name or picture to put on a card.
  */
-export async function topPlayers(sql: Sql, archive: ArchiveReader | null, days: TopWindow, today: string): Promise<TopPlayersView> {
+export async function topPlayers(
+  sql: Sql,
+  archive: ArchiveReader | null,
+  days: TopWindow,
+  today: string,
+  limit: number,
+): Promise<TopPlayersView> {
   const from = shiftDay(today, -(days - 1));
   const results = await liveResults(sql, from, today);
   if (archive) {
@@ -152,7 +157,7 @@ export async function topPlayers(sql: Sql, archive: ArchiveReader | null, days: 
 
   const ranked = rankResults(results);
   const players: TopPlayer[] = [];
-  for (let start = 0; start < ranked.length && players.length < TOP_PLAYERS; start += USER_CHUNK) {
+  for (let start = 0; start < ranked.length && players.length < limit; start += USER_CHUNK) {
     const chunk = ranked.slice(start, start + USER_CHUNK);
     const marks = chunk.map(() => "?").join(", ");
     const users = await sql.all<{ id: string; display_name: string; picture: string | null; show_picture: number }>(
@@ -178,9 +183,10 @@ export async function topPlayers(sql: Sql, archive: ArchiveReader | null, days: 
           start: best.answer.start,
           goal: best.answer.goal,
           steps: best.answer.steps.map((step) => ({ op: step.op, word: step.word })),
+          ...(best.answer.via && best.answer.viaAt !== undefined ? { via: best.answer.via, viaAt: best.answer.viaAt } : {}),
         },
       });
-      if (players.length >= TOP_PLAYERS) break;
+      if (players.length >= limit) break;
     }
   }
   return { days, from, to: today, players };

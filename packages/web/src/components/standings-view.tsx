@@ -1,3 +1,4 @@
+import { Fragment } from "preact";
 import { useEffect, useId, useRef, useState } from "preact/hooks";
 import { ANONYMOUS, TOP_SIZE, bellPoint, curveMarker } from "../lib/standings.js";
 import type { BoardEntry, BoardSnapshot, BoardStep } from "../lib/standings.js";
@@ -156,15 +157,32 @@ function YourStanding({
   );
 }
 
-function AnswerPath({ start, steps, goal, label }: { start: string; steps: readonly BoardStep[]; goal: string; label: string }) {
+function AnswerPath({
+  start,
+  steps,
+  goal,
+  label,
+  via,
+  viaAt,
+}: {
+  start: string;
+  steps: readonly BoardStep[];
+  goal: string;
+  label: string;
+  via?: string;
+  viaAt?: number;
+}) {
   const path = Array.isArray(steps) ? steps : [];
   return (
     <span class="board-path" aria-label={label}>
       <span class="mini mini-start">{start}</span>
       {path.map((step, stepIndex) => (
-        <span class={step.op === "+" ? "mini mini-add" : "mini mini-sub"} key={stepIndex}>
-          {step.op === "+" ? "+" : "−"} {step.word}
-        </span>
+        <Fragment key={stepIndex}>
+          {via && stepIndex === viaAt ? <span class="mini mini-via">✓ {via}</span> : null}
+          <span class={step.op === "+" ? "mini mini-add" : "mini mini-sub"}>
+            {step.op === "+" ? "+" : "−"} {step.word}
+          </span>
+        </Fragment>
       ))}
       <span class="mini-arrow" aria-hidden="true">
         <ArrowIcon size={14} />
@@ -178,7 +196,7 @@ function YourAnswer({ you, steps, today }: { you: You; steps: readonly BoardStep
   return (
     <div class="board-mine">
       <span class="stand-label">{today ? "Your answer" : "Your answer that day"}</span>
-      <AnswerPath start={you.start} steps={steps} goal={you.goal} label={you.answer} />
+      <AnswerPath start={you.start} steps={steps} goal={you.goal} label={you.answer} via={you.via} viaAt={you.viaAt} />
     </div>
   );
 }
@@ -397,7 +415,7 @@ function Row({ entry, index, mine }: { entry: BoardEntry; index: number; mine: b
             {entry.score}
           </span>
         </span>
-        <AnswerPath start={entry.start} steps={entry.steps} goal={entry.goal} label={entry.answer} />
+        <AnswerPath start={entry.start} steps={entry.steps} goal={entry.goal} label={entry.answer} via={entry.via} viaAt={entry.viaAt} />
         <span class="board-meta">
           {entry.moves} {entry.moves === 1 ? "move" : "moves"} · ahead of {entry.betterThan}% of players
         </span>

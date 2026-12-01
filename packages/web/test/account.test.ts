@@ -1230,6 +1230,9 @@ describe("admins", () => {
       expect((await getTop(h, "7", ada.cookie)).status).toBe(404);
       const boss = await login(h, { sub: "boss", email: "daviddev4335@gmail.com" });
       for (const bad of ["8", "", "abc", "7.0", "-7", "1000"]) expect((await getTop(h, bad, boss.cookie)).status).toBe(400);
+      for (const bad of ["0", "21", "", "5.5", "-1", "abc", "100"]) {
+        expect((await getTop(h, `7&limit=${bad}`, boss.cookie)).status).toBe(400);
+      }
       expect((await getTop(h, "90", boss.cookie)).status).toBe(200);
       const cross = await handleAdmin(
         new Request(`${HOME}/api/admin/top?days=7`, { headers: { cookie: boss.cookie, origin: "https://evil.example" } }),
@@ -1267,6 +1270,11 @@ describe("admins", () => {
       expect(body.players[1]).toMatchObject({ name: "P2", totalPoints: 150, daysPlayed: 1, picture: null });
       expect(Object.keys(body.players[0]).sort()).toEqual(["bestDay", "daysPlayed", "name", "picture", "place", "totalPoints"]);
       expect(text).not.toMatch(/00000000-|@|Fullname|sub-/);
+
+      const more = await (await getTop(h, "7&limit=20", boss.cookie)).json();
+      expect(more.players.map((player: { name: string; place: number }) => `${player.place}${player.name}`)).toEqual(["1P1", "2P2", "3P3", "4P4", "5P5", "6P6", "7P7"]);
+      const two = await (await getTop(h, "7&limit=2", boss.cookie)).json();
+      expect(two.players.map((player: { name: string }) => player.name)).toEqual(["P1", "P2"]);
 
       const month = await (await getTop(h, "30", boss.cookie)).json();
       expect(month.players.find((player: { name: string }) => player.name === "P7")).toMatchObject({ totalPoints: 150 + 70, daysPlayed: 2 });

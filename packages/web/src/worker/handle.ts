@@ -12,7 +12,7 @@ import {
   formatPuzzle,
   retentionStart,
 } from "../lib/standings.js";
-import type { BoardSnapshot, BoardStep } from "../lib/standings.js";
+import type { BoardAnswer, BoardSnapshot, BoardStep } from "../lib/standings.js";
 import { calendarDay } from "../lib/storage.js";
 import { adoptAccount, allowHit, buckets, claimScores, getScore, getScoreForUser, linkAccount, rankOf, renameOwn, saveBest, scoreForAccount, setName, topScores } from "./board-db.js";
 import type { ScoreRow } from "./board-db.js";
@@ -20,7 +20,7 @@ import { clientIp, fail, json, originAllowed, secureRequest } from "./http.js";
 import type { Failure } from "./http.js";
 import { issueSession, readCookie, readSession, sessionCookie } from "./session.js";
 import type { Sql } from "./sql.js";
-import { verifySolution } from "./verify.js";
+import { MAX_LOG, verifySolution } from "./verify.js";
 
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
@@ -75,13 +75,13 @@ async function readBody(request: Request): Promise<{ ok: true; value: unknown } 
 const STEP_WORD = /^[a-z]{1,32}$/;
 const PUZZLE_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
-function parseSteps(value: unknown): { puzzleId: string; steps: BoardStep[] } | Failure {
+function parseSteps(value: unknown): { puzzleId: string; steps: BoardStep[]; via: number | null } | Failure {
   if (!value || typeof value !== "object") return { ok: false, status: 400, error: "That solution does not score." };
-  const record = value as { puzzleId?: unknown; steps?: unknown };
+  const record = value as { puzzleId?: unknown; steps?: unknown; via?: unknown };
   if (typeof record.puzzleId !== "string" || !PUZZLE_ID.test(record.puzzleId) || record.puzzleId.length > 64) {
     return { ok: false, status: 400, error: "That solution does not score." };
   }
-  if (!Array.isArray(record.steps) || record.steps.length < 1 || record.steps.length > 16) {
+  if (!Array.isArray(record.steps) || record.steps.length < 1 || record.steps.length > MAX_LOG) {
     return { ok: false, status: 400, error: "That solution does not score." };
   }
   const steps: BoardStep[] = [];
@@ -94,7 +94,20 @@ function parseSteps(value: unknown): { puzzleId: string; steps: BoardStep[] } | 
     }
     steps.push({ op, word });
   }
-  return { puzzleId: record.puzzleId, steps };
+  // Older pages never send `via`. When present it must be a step count inside the equation.
+  let via: number | null = null;
+  if (record.via !== undefined && record.via !== null) {
+    if (typeof record.via !== "number" || !Number.isInteger(record.via) || record.via < 1 || record.via >= steps.length) {
+      return { ok: false, status: 400, error: "That solution does not score." };
+    }
+    via = record.via;
+  }
+  return { puzzleId: record.puzzleId, steps, via };
+}
+
+/** The middle word fields, only when the answer has them, so older answers keep their exact shape. */
+function viaOf(answer: BoardAnswer): { via?: string; viaAt?: number } {
+  return answer.via && answer.viaAt !== undefined ? { via: answer.via, viaAt: answer.viaAt } : {};
 }
 
 async function snapshotFor(
@@ -120,6 +133,7 @@ async function snapshotFor(
       start: row.answer.start,
       goal: row.answer.goal,
       steps: row.answer.steps,
+      ...viaOf(row.answer),
       betterThan: betterThanPercent(below, total),
       place: curvePlace(below, tied, total),
       picture: row.picture,
@@ -146,6 +160,7 @@ async function snapshotFor(
       start: row.answer.start,
       goal: row.answer.goal,
       steps: row.answer.steps,
+      ...viaOf(row.answer),
     };
   }
   return { day, total, top, you, submitted };
@@ -243,7 +258,9 @@ export async function handleBoard(request: Request, deps: BoardDeps): Promise<Re
     if (!puzzle) return fail(404, "That puzzle is not on the board.");
     if (parsed.puzzleId !== deps.dailyPuzzleId) return fail(400, "That puzzle is not today's.");
     if (!deps.pack) return fail(503, "The board is unavailable.");
-    const verified = await verifySolution(deps.pack, puzzle, parsed.steps);
+    // A page from before middle words would play this as a plain pair. Ask it to reload instead.
+    if (puzzle.via && parsed.via === null) return fail(409, "Reload the page to play today's puzzle.");
+    const verified = await verifySolution(deps.pack, puzzle, parsed.steps, parsed.via);
     if (!verified) return fail(400, "That solution does not score.");
     const account = (await deps.account?.(request)) ?? null;
     if (account) {

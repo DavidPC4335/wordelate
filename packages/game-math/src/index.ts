@@ -16,4 +16,5 @@ export type {
   ReplaySuccess,
   ReplayFailure,
   ReplayResult,
+  Checkpoint,
 } from "./replay.js";

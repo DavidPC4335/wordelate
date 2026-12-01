@@ -13,6 +13,10 @@ export type BoardAnswer = {
   start: string;
   goal: string;
   steps: BoardStep[];
+  /** The middle word, on puzzles that have one. Older answers never carry it. */
+  via?: string;
+  /** How many of `steps` came before the middle word was reached. */
+  viaAt?: number;
 };
 
 export type BoardEntry = {
@@ -25,6 +29,8 @@ export type BoardEntry = {
   start: string;
   goal: string;
   steps: BoardStep[];
+  via?: string;
+  viaAt?: number;
   /** Share of the day's players this score beats, counting the player themself, as a whole percent. */
   betterThan: number;
   /** Link to the player's profile picture, when they signed in and allow it. */
@@ -50,6 +56,8 @@ export type BoardStanding = {
   start: string;
   goal: string;
   steps: BoardStep[];
+  via?: string;
+  viaAt?: number;
 };
 
 export type BoardSnapshot = {
@@ -233,15 +241,16 @@ export function cleanName(raw: string): string | null {
 
 export function formatBoardAnswer(answer: BoardAnswer): string {
   let text = answer.start;
-  for (const step of answer.steps) {
+  answer.steps.forEach((step, index) => {
+    if (answer.via && index === answer.viaAt) text += ` → ${answer.via}`;
     text += step.op === "+" ? " + " : " − ";
     text += step.word;
-  }
+  });
   return text;
 }
 
-export function formatPuzzle(answer: BoardAnswer): string {
-  return `${answer.start} → ${answer.goal}`;
+export function formatPuzzle(answer: { start: string; goal: string; via?: string | null }): string {
+  return answer.via ? `${answer.start} → ${answer.via} → ${answer.goal}` : `${answer.start} → ${answer.goal}`;
 }
 
 export function parseAnswer(raw: string): BoardAnswer | null {
@@ -261,7 +270,21 @@ export function parseAnswer(raw: string): BoardAnswer | null {
       if ((op !== "+" && op !== "-") || typeof word !== "string" || !/^[a-z]{1,32}$/.test(word)) return null;
       steps.push({ op, word });
     }
-    return { puzzleId: record.puzzleId, start: record.start, goal: record.goal, steps };
+    const answer: BoardAnswer = { puzzleId: record.puzzleId, start: record.start, goal: record.goal, steps };
+    // A middle word is kept only when it is well formed. Anything else reads as an older answer.
+    const extra = data as { via?: unknown; viaAt?: unknown };
+    if (
+      typeof extra.via === "string" &&
+      /^[a-z]{1,32}$/.test(extra.via) &&
+      typeof extra.viaAt === "number" &&
+      Number.isInteger(extra.viaAt) &&
+      extra.viaAt >= 1 &&
+      extra.viaAt < steps.length
+    ) {
+      answer.via = extra.via;
+      answer.viaAt = extra.viaAt;
+    }
+    return answer;
   } catch {
     return null;
   }

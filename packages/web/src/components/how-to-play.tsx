@@ -1,43 +1,99 @@
+import type { ComponentChildren } from "preact";
 import { useEffect, useState } from "preact/hooks";
-import { ArrowIcon } from "./icons.js";
+import { ArrowIcon, FlameIcon, PlusIcon, StarIcon, UndoIcon } from "./icons.js";
 import { Modal } from "./modal.js";
+
+type Picture = {
+  src: string;
+  alt: string;
+  /** A short line printed on the picture, so it makes sense on its own. */
+  tag: string;
+};
+
+type Rule = { icon: ComponentChildren; tone: string; text: ComponentChildren };
 
 type Page = {
   title: string;
   lead: string;
-  detail: string;
-  image: string;
-  alt: string;
-  /** A short line printed on the picture, so the photo makes sense on its own. */
-  tag: string;
+  /** One short extra line. Optional, so a page never says more than it needs to. */
+  detail?: string;
+  /** Each page shows a picture or a short list of rules. */
+  picture?: Picture;
+  rules?: readonly Rule[];
 };
 
 const PAGES: readonly Page[] = [
   {
-    title: "Travel from one word to another",
-    lead: "Every puzzle gives you two words: where you start and where you want to end up.",
-    detail: "They sit at the top of the screen. Here, the job is to get from paris to sushi.",
-    image: "/howto/step-1.png",
-    alt: "The game screen. The top bar shows paris, an arrow, and sushi. A 3D graph below shows a dot for the start word and a dot for the goal word.",
-    tag: "Start and goal, always at the top",
+    title: "Get from one word to the other",
+    lead: "Every day there is a start word and a goal word. Build a word sum that lands on the goal.",
+    detail: "Some days add a gold middle word. Land on it first, then carry on to the goal.",
+    picture: {
+      src: "/howto/step-1.png",
+      alt: "The top bar shows paris, an arrow, and sushi. The graph below has a dot for each word.",
+      tag: "Start → goal",
+    },
   },
   {
     title: "Add and take away words",
     lead: "Type a word, then tap + to add its meaning or − to take it away.",
-    detail:
-      "Words work like ideas you can do maths with. Take france out of paris and you have a big city. Add japan and it becomes a city in Japan.",
-    image: "/howto/step-2.png",
-    alt: "The game after two moves. The equation reads paris minus france plus japan, and the meter says Warm.",
-    tag: "paris − france + japan",
+    detail: "The word under your sum shows where you landed. Here, paris − france + japan lands on kyoto.",
+    picture: {
+      src: "/howto/step-2.png",
+      alt: "The sum reads paris minus france plus japan, and the word under it is kyoto.",
+      tag: "paris − france + japan = kyoto",
+    },
   },
   {
-    title: "Get warmer, then land on the goal",
-    lead: "The bar shows how close you are, from Ice cold to Burning.",
-    detail:
-      "When the big word on your dot is the goal word, you win. Fewer moves earn more points, and streaks and points unlock new looks for the graph.",
-    image: "/howto/step-3.png",
-    alt: "The win screen. It says Solved, shows three stars, and shows the points earned.",
-    tag: "Land on the goal to win",
+    title: "Land on the goal to win",
+    lead: "You win when the word under your sum is the goal word.",
+    detail: "The bar shows how close you are, from Ice cold to Burning.",
+    picture: {
+      src: "/howto/step-3.png",
+      alt: "Adding food lands on sushi. The bar is full and says Got it.",
+      tag: "+ food = sushi. Solved!",
+    },
+  },
+  {
+    title: "Moves and points",
+    lead: "Fewer moves earn more points.",
+    rules: [
+      {
+        icon: <PlusIcon size={18} />,
+        tone: "add",
+        text: (
+          <>
+            Each word you add or take away is <strong>one move</strong>. You have 16.
+          </>
+        ),
+      },
+      {
+        icon: <UndoIcon size={18} />,
+        tone: "undo",
+        text: (
+          <>
+            <strong>Undo</strong> and <strong>Clear path</strong> are free, but moves you already made still count.
+          </>
+        ),
+      },
+      {
+        icon: <StarIcon size={18} />,
+        tone: "star",
+        text: (
+          <>
+            <strong>Par</strong> is the fewest moves we found. Stuck? <strong>Give up</strong> shows one answer.
+          </>
+        ),
+      },
+      {
+        icon: <FlameIcon size={18} />,
+        tone: "flame",
+        text: (
+          <>
+            A new puzzle every day at midnight Eastern. Solve daily to grow your <strong>streak</strong> and unlock new looks.
+          </>
+        ),
+      },
+    ],
   },
 ];
 
@@ -60,23 +116,37 @@ function Pager({ onClose }: { onClose: () => void }) {
       <p class="howto-step">
         Step {index + 1} of {PAGES.length}
       </p>
-      <figure class="howto-figure">
-        <img
-          key={page.image}
-          class="howto-img"
-          src={page.image}
-          alt={page.alt}
-          width={640}
-          height={400}
-          decoding="async"
-        />
-        <figcaption class="howto-tag">{page.tag}</figcaption>
-      </figure>
+      {page.picture ? (
+        <figure class="howto-figure">
+          <img
+            key={page.picture.src}
+            class="howto-img"
+            src={page.picture.src}
+            alt={page.picture.alt}
+            width={640}
+            height={400}
+            decoding="async"
+          />
+          <figcaption class="howto-tag">{page.picture.tag}</figcaption>
+        </figure>
+      ) : null}
       <div class="howto-copy" aria-live="polite">
         <h2 class="howto-title">{page.title}</h2>
         <p class="howto-lead">{page.lead}</p>
-        <p class="howto-detail">{page.detail}</p>
+        {page.detail ? <p class="howto-detail">{page.detail}</p> : null}
       </div>
+      {page.rules ? (
+        <ul class="howto-rules">
+          {page.rules.map((rule, n) => (
+            <li key={n}>
+              <span class={`howto-rule-icon howto-rule-${rule.tone}`} aria-hidden="true">
+                {rule.icon}
+              </span>
+              <span>{rule.text}</span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
 
       <div class="howto-dots" role="group" aria-label="Pages">
         {PAGES.map((item, n) => (

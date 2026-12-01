@@ -66,9 +66,12 @@ const LATEST_SHARE = 0.11;
 const GOAL_SHARE = 0.078;
 const START_SHARE = 0.064;
 const STEP_SHARE = 0.042;
+const VIA_SHARE = 0.07;
+/** The middle word is gold in every look, so it never blends into the goal or the path. */
+const VIA_COLOR = "#ffc233";
 const TUBE_SHARE = 0.013;
 
-type Role = "latest" | "goal" | "start" | "step";
+type Role = "latest" | "goal" | "via" | "start" | "step";
 
 const FALLBACK_LOOK: SceneLook = (COSMETICS[0] as { look: SceneLook }).look;
 
@@ -209,8 +212,14 @@ function measure(points: readonly Point3[]): { cx: number; cy: number; cz: numbe
 }
 
 function cloudOf(state: PathDrawState): Point3[] {
-  if (state.path.length > 0) return [...state.path, state.goal];
-  return [state.start, state.goal];
+  const via = state.via ? [state.via.point] : [];
+  if (state.path.length > 0) return [...state.path, ...via, state.goal];
+  return [state.start, ...via, state.goal];
+}
+
+/** Where the ring breathes: the middle word until it is reached, then the goal. */
+function targetOf(state: PathDrawState): Point3 {
+  return state.via && !state.via.reached ? state.via.point : state.goal;
 }
 
 function viewDistance(span: number, aspect: number): number {
@@ -251,6 +260,7 @@ function materialFor(role: Role, arrived: boolean, look: SceneLook): MeshStandar
   if (role === "latest" && arrived) return sphereMaterial(lifted(look.goal, 0.1), 0.3, 0.06, 0.2 * boost);
   if (role === "latest") return sphereMaterial(lifted(look.latest, 0.08), 0.3, 0.06, 0.14 * boost);
   if (role === "goal") return sphereMaterial(lifted(look.goal, 0.1), 0.34, 0.05, 0.16 * boost);
+  if (role === "via") return sphereMaterial(lifted(VIA_COLOR, 0.08), 0.34, 0.05, 0.16 * boost);
   if (role === "start") return sphereMaterial(lifted(look.start, 0.06), 0.4, 0.04, 0.1 * boost);
   return sphereMaterial(lifted(look.step, 0.04), 0.5, 0.03, 0.08 * boost);
 }
@@ -258,6 +268,7 @@ function materialFor(role: Role, arrived: boolean, look: SceneLook): MeshStandar
 function shareFor(role: Role): number {
   if (role === "latest") return LATEST_SHARE;
   if (role === "goal") return GOAL_SHARE;
+  if (role === "via") return VIA_SHARE;
   if (role === "start") return START_SHARE;
   return STEP_SHARE;
 }
@@ -706,6 +717,23 @@ export function mountPathScene(gl: HTMLCanvasElement, labels: HTMLCanvasElement)
     paintText(text, goal.x, goal.y - goal.radius - 8, `600 ${size}px ${font}`, look.arrivedInk, "bottom", "center");
   }
 
+  /** Middle word above its bead: bold while it is the target, quieter once reached. */
+  function drawViaLabel(state: PathDrawState): void {
+    const via = state.via;
+    if (!via || state.arrived) return;
+    const text = via.word.trim();
+    if (text.length === 0) return;
+    const spot = pointScreen(via.point, goalRadius);
+    if (!spot.visible) return;
+    const latest = state.path[state.path.length - 1] ?? state.start;
+    const head = pointScreen(latest, labelRadius);
+    if (head.visible && Math.hypot(spot.x - head.x, spot.y - head.y) < head.radius + spot.radius + 24) return;
+    const size = fitSize(text, Math.min(via.reached ? 17 : 22, visibleWidth() * 0.04), 12, via.reached ? 500 : 600);
+    const weight = via.reached ? 500 : 600;
+    const ink = via.reached ? look.inkSoft : look.arrivedInk;
+    paintText(text, spot.x, spot.y - spot.radius - 8, `${weight} ${size}px ${font}`, ink, "bottom", "center");
+  }
+
   /** Start word, small, under the first bead. The latest point labels itself, so skip when they meet. */
   function drawStartLabel(state: PathDrawState): void {
     if (state.atStart) return;
@@ -727,6 +755,7 @@ export function mountPathScene(gl: HTMLCanvasElement, labels: HTMLCanvasElement)
     context.clearRect(0, 0, cssWidth, cssHeight);
     drawStartLabel(state);
     drawGoalLabel(state);
+    drawViaLabel(state);
     drawLatestLabels(state);
   }
 
@@ -964,7 +993,8 @@ export function mountPathScene(gl: HTMLCanvasElement, labels: HTMLCanvasElement)
     if (showRing) {
       const beat = reduceMotion ? 0.5 : (now % 1800) / 1800;
       const radius = goalRadius * (1.35 + beat * 0.9);
-      goalRing.position.set(state.goal[0], state.goal[1], state.goal[2]);
+      const target = targetOf(state);
+      goalRing.position.set(target[0], target[1], target[2]);
       goalRing.scale.setScalar(radius);
       goalRing.quaternion.copy(camera.quaternion);
       ringMaterial.opacity = reduceMotion ? 0.5 : 0.7 * (1 - beat);
@@ -1052,8 +1082,9 @@ export function mountPathScene(gl: HTMLCanvasElement, labels: HTMLCanvasElement)
     claim(state.path[state.path.length - 1], "latest");
     claim(state.path[0] ?? state.start, "start");
     for (let i = 1; i < state.path.length - 1; i++) claim(state.path[i], "step");
+    if (state.via) claim(state.via.point, "via");
     claim(state.goal, "goal");
-    const rank: Record<Role, number> = { step: 0, start: 1, goal: 2, latest: 3 };
+    const rank: Record<Role, number> = { step: 0, start: 1, via: 2, goal: 3, latest: 4 };
     beads.sort((a, b) => rank[a.role] - rank[b.role]);
     for (const bead of beads) addSphere(bead.point, bead.role, span, state.arrived);
     if (state.arrived && !celebrated) {

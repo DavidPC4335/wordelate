@@ -166,7 +166,7 @@ describe("daily board", () => {
     expect(later.top[1]?.rank).toBe(2);
   });
 
-  it("counts an undone step in the score", async () => {
+  it("counts the undone word but not the undo, and shows the path that was left", async () => {
     const { deps } = harness();
     const cookie = await session(deps);
     const scored = await snapshot(
@@ -179,9 +179,23 @@ describe("daily board", () => {
         ],
       }, cookie),
     );
-    expect(scored.submitted).toEqual({ score: 130, counted: true });
-    expect(scored.top[0]?.answer).toBe("alpha + hop − hop + bridge");
-    expect(scored.top[0]?.moves).toBe(3);
+    expect(scored.submitted).toEqual({ score: 140, counted: true });
+    expect(scored.top[0]?.answer).toBe("alpha + bridge");
+    expect(scored.top[0]?.moves).toBe(2);
+  });
+
+  it("accepts a log with every move taken back once, and refuses a longer one", async () => {
+    const { deps } = harness();
+    const cookie = await session(deps);
+    const steps: { op: "+" | "-"; word: string }[] = [];
+    for (let i = 0; i < 15; i++) steps.push({ op: "+", word: "hop" }, { op: "-", word: "hop" });
+    steps.push({ op: "+", word: "bridge" });
+    const scored = await snapshot(await post(deps, "/api/score", { puzzleId: "alpha-omega", steps }, cookie));
+    expect(scored.submitted).toEqual({ score: 0, counted: true });
+    expect(scored.top[0]?.moves).toBe(16);
+    const tooLong = [...steps, { op: "-", word: "bridge" }, { op: "+", word: "bridge" }];
+    const refused = await post(deps, "/api/score", { puzzleId: "alpha-omega", steps: tooLong }, cookie);
+    expect(refused.status).toBe(400);
   });
 
   it("refuses a score for a puzzle that is not today's", async () => {
