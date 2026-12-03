@@ -56,6 +56,7 @@ export function WinDialog({
   extra,
   onShare,
   onClose,
+  onPlayAgain,
 }: {
   open: boolean;
   report: WinReport | null;
@@ -64,6 +65,8 @@ export function WinDialog({
   extra?: ComponentChildren;
   onShare: () => void;
   onClose: () => void;
+  /** Present only on an admin playtest. Starts the same words again from a clean board. */
+  onPlayAgain?: () => void;
 }) {
   const shown = useCountUp(report?.earned ?? 0, open);
   return (
@@ -76,6 +79,7 @@ export function WinDialog({
           extra={extra}
           onShare={onShare}
           onClose={onClose}
+          onPlayAgain={onPlayAgain}
         />
       ) : null}
     </Modal>
@@ -89,6 +93,7 @@ function WinBody({
   extra,
   onShare,
   onClose,
+  onPlayAgain,
 }: {
   report: WinReport;
   shown: number;
@@ -96,6 +101,7 @@ function WinBody({
   extra?: ComponentChildren;
   onShare: () => void;
   onClose: () => void;
+  onPlayAgain?: () => void;
 }) {
   const rating = ratingFor(report.moves, report.par);
   const unlocked = report.fresh.map((id) => cosmeticFor(id));
@@ -180,7 +186,12 @@ function WinBody({
       )}
 
       <div class="win-actions">
-        <button type="button" class="btn btn-go" onClick={onClose}>
+        {onPlayAgain ? (
+          <button type="button" class="btn btn-go" onClick={onPlayAgain}>
+            Play again
+          </button>
+        ) : null}
+        <button type="button" class={onPlayAgain ? "btn btn-ghost" : "btn btn-go"} onClick={onClose}>
           Done
         </button>
         <button type="button" class="btn btn-ghost" onClick={onShare}>

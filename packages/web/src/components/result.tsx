@@ -16,6 +16,7 @@ export function Result({
   onShare,
   resetLabel = null,
   onReset,
+  onPlayAgain,
 }: {
   won: boolean;
   gaveUp: boolean;
@@ -28,6 +29,8 @@ export function Result({
   /** Shown while there is a path to clear. Null hides it. Clearing is free. */
   resetLabel?: string | null;
   onReset?: () => void;
+  /** Present only on an admin playtest. Shown once the round is over, won or not. */
+  onPlayAgain?: () => void;
 }) {
   const [sure, setSure] = useState(false);
   const finished = won || gaveUp || outOfMoves;
@@ -52,7 +55,11 @@ export function Result({
       <div class="result-actions">
         {finished ? (
           <>
-            {won ? null : (
+            {onPlayAgain ? (
+              <button type="button" class="btn btn-go" onClick={onPlayAgain}>
+                Play again
+              </button>
+            ) : won ? null : (
               <button type="button" class="btn btn-go" onClick={onRetry}>
                 Try again
               </button>

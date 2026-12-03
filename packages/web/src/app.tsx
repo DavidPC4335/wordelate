@@ -526,6 +526,13 @@ export function App() {
     startBoard(puzzle.id, null);
   }
 
+  /**
+   * An admin playtest of a free pair, never a daily or past-day puzzle. Only this offers
+   * Play again, which keeps the same words and threshold and clears the board.
+   */
+  const playtest = Boolean(practice && custom && puzzle && custom.id === puzzle.id);
+  const playAgain = playtest ? resetPuzzle : undefined;
+
   function playDay(day: string) {
     if (!puzzles) return;
     const todayKey = calendarDay(new Date());
@@ -725,6 +732,7 @@ export function App() {
           open={winOpen}
           report={winReport}
           extra={saveQuestion}
+          onPlayAgain={playAgain}
           board={
             <StandingsView
               snapshot={board}
@@ -948,6 +956,7 @@ export function App() {
               setRevealed(true);
             }}
             onRetry={resetPuzzle}
+            onPlayAgain={playAgain}
             onShare={() => {
               openShare();
             }}
