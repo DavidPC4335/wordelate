@@ -38,7 +38,7 @@ import {
   LABEL_WARM_SIMILARITY,
   shareText,
 } from "./lib/game.js";
-import { closestWord, loadPack, nearestLabels, rowFor } from "./lib/pack.js";
+import { closestWord, loadPack, nearestLabels, randomWord, rowFor, suggestStep } from "./lib/pack.js";
 import type { Pack, PackProgress } from "./lib/pack.js";
 import { customPuzzle, mergePuzzles, parsePuzzleFile, puzzleAt } from "./lib/puzzles.js";
 import type { Puzzle } from "./lib/puzzles.js";
@@ -175,6 +175,7 @@ export function App() {
   const [shareDraft, setShareDraft] = useState<string | null>(null);
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [formKey, setFormKey] = useState(0);
+  const [hint, setHint] = useState<{ id: number; text: string } | null>(null);
   const [scoreLog, setScoreLog] = useState<ScoreEntry[]>(() => readScores());
   const [streakState, setStreakState] = useState<StreakState>(() => readStreak());
   const account = useAccount();
@@ -589,6 +590,24 @@ export function App() {
     return true;
   }
 
+  /**
+   * Admin playtest only: put the word that best closes the gap to the current target in the box,
+   * signed + or −. Never on a scheduled day, today's or an older one, and never for other players.
+   */
+  const staffAccount = account.account?.role === "admin" || account.account?.role === "super";
+  const canHint = Boolean(staffAccount && practice && custom && puzzle && custom.id === puzzle.id);
+  function findSolution() {
+    if (!canHint || !pack || !puzzle || !played || !played.ok || !targetRow) return;
+    const exclude = [puzzle.start, puzzle.goal, ...(puzzle.via ? [puzzle.via.word] : []), ...played.equationWords];
+    const step = suggestStep(pack, played.position, targetRow, exclude);
+    if (!step) {
+      setMoveError("No word closes the gap from here.");
+      return;
+    }
+    setMoveError(null);
+    setHint((before) => ({ id: (before?.id ?? 0) + 1, text: `${step.op === "+" ? "+" : "-"}${step.word}` }));
+  }
+
   /** Build the default message and open the share menu. */
   function openShare() {
     if (!puzzle || !played || !played.ok) return;
@@ -625,6 +644,14 @@ export function App() {
     }
     return days;
   }, [puzzles, todayKey]);
+
+  // Days this player finished, from this device or the account. Board answers stay visible on those days.
+  const playedDays = useMemo(() => {
+    const days = new Set(scoreLog.map((entry) => entry.day));
+    const remote = account.account?.today;
+    if (remote) days.add(todayKey);
+    return days;
+  }, [scoreLog, account.account, todayKey]);
 
   function closeHowTo() {
     setHowToOpen(false);
@@ -667,6 +694,7 @@ export function App() {
           onBoard={() => setBoardOpen(true)}
           onHelp={() => setHowToOpen(true)}
           onPlayTest={staff ? playTest : undefined}
+          onRandomWord={staff && pack ? (avoid) => randomWord(pack, avoid) : undefined}
           onAdmin={staff ? () => navigate("/admin") : undefined}
         />
         {body}
@@ -691,6 +719,7 @@ export function App() {
           days={boardDays}
           playingDay={archiveDay ?? todayKey}
           onPlay={playDay}
+          playedDays={playedDays}
         />
         <WinDialog
           open={winOpen}
@@ -700,6 +729,7 @@ export function App() {
             <StandingsView
               snapshot={board}
               state={boardState}
+              played
               today={winReport?.ranked !== false}
               onRefresh={() => {
                 void loadBoard().then((fresh) => {
@@ -836,6 +866,11 @@ export function App() {
           {practice ? (
             <p class="practice-banner">
               Playtest. Nothing is saved.
+              {canHint && !locked ? (
+                <button type="button" class="text-button" onClick={findSolution} title="Fill in the word that best closes the gap to the target">
+                  Find solution
+                </button>
+              ) : null}
               {won && winReport && (account.account?.role === "admin" || account.account?.role === "super") ? (
                 <button type="button" class="text-button" onClick={() => setWinOpen(true)}>
                   Save as a question
@@ -898,6 +933,7 @@ export function App() {
               onUndo={() => {
                 attempt({ op: "undo" });
               }}
+              fill={hint}
             />
           )}
           {held || checkingAccount ? null : (

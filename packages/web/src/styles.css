@@ -1701,6 +1701,11 @@ button:focus-visible, input:focus-visible, summary:focus-visible, .dot:focus-vis
 .admin-add { display: grid; justify-items: start; gap: 0.75rem; margin-top: 0.9rem; }
 .admin-wrap { position: relative; }
 .admin-menu { display: grid; gap: 0.55rem; }
+.field-dice { display: flex; gap: 0.4rem; align-items: stretch; }
+.field-dice .field-input { flex: 1; min-width: 0; }
+.dice-btn { flex: none; display: inline-grid; place-items: center; width: 2.6rem; border: 2px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--primary-deep); cursor: pointer; }
+.dice-btn:hover:not(:disabled) { background: var(--primary-tint); }
+.dice-btn:disabled { opacity: 0.5; cursor: default; }
 .admin-pop .btn, .popover .admin-menu .btn { width: 100%; justify-content: center; }
 .admin-audit li { display: grid; gap: 0.1rem; color: var(--ink-soft); font-size: 0.88rem; font-weight: 700; }
 .admin-looks { grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); }
@@ -1776,6 +1781,8 @@ button:focus-visible, input:focus-visible, summary:focus-visible, .dot:focus-vis
 .board-you-tag { padding: 0 0.5rem; border-radius: 999px; background: var(--primary); color: #fff; font-size: 0.7rem; font-weight: 800; }
 .board-score { display: inline-flex; align-items: center; flex: none; gap: 0.2rem; padding: 0 0.65rem; border-radius: 999px; background: var(--gold-tint); color: var(--gold-deep); font-family: var(--display); font-size: 1.15rem; font-weight: 700; }
 .board-path { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem; }
+.mini-hidden { background: var(--track); color: var(--ink-soft); letter-spacing: 0.1em; }
+.board-hidden-note { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.3rem 0.8rem; padding: 0.5rem 0.75rem; border-radius: 12px; background: var(--primary-tint); color: var(--primary-deep); font-size: 0.9rem; font-weight: 700; }
 .mini { padding: 0.05rem 0.6rem 0.1rem; border-radius: 999px; font-family: var(--display); font-size: 0.9rem; font-weight: 600; }
 .mini-start { background: var(--primary-tint); color: var(--primary-deep); }
 .mini-add { background: var(--add-tint); color: var(--add-deep); }

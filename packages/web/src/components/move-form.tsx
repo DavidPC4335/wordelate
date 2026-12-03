@@ -49,7 +49,10 @@ export function MoveForm({
   onAdd,
   onSubtract,
   onUndo,
+  fill = null,
 }: {
+  /** Text to place in the box, such as an admin's playtest hint. A new id places it again. */
+  fill?: { id: number; text: string } | null;
   error: string | null;
   locked: boolean;
   busy: boolean;
@@ -67,6 +70,14 @@ export function MoveForm({
   const shown = useRef<string | null>(null);
   const row = useRef<HTMLDivElement>(null);
   const held = locked || busy;
+
+  useEffect(() => {
+    if (!fill) return;
+    shown.current = null;
+    setFix(null);
+    setValue(fill.text);
+    input.current?.focus();
+  }, [fill?.id]);
 
   // A rejected word wiggles the row once, so the error is noticed even on a small screen.
   useEffect(() => {

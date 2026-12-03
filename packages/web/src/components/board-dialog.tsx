@@ -16,6 +16,7 @@ export function BoardDialog({
   days,
   playingDay,
   onPlay,
+  playedDays,
 }: {
   open: boolean;
   onClose: () => void;
@@ -23,6 +24,8 @@ export function BoardDialog({
   days: readonly BoardDay[];
   playingDay: string;
   onPlay: (day: string) => void;
+  /** Days this player finished. Answers on those boards are not hidden. */
+  playedDays?: ReadonlySet<string>;
 }) {
   const [selected, setSelected] = useState(playingDay);
   const [snapshot, setSnapshot] = useState<BoardSnapshot | null>(null);
@@ -112,6 +115,7 @@ export function BoardDialog({
           snapshot={snapshot}
           state={state}
           today={isToday}
+          played={playedDays?.has(selected) ?? false}
           onRefresh={() => {
             void loadBoard(selected).then((fresh) => {
               if (fresh) setSnapshot(fresh);

@@ -2,7 +2,23 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { isLinked, logout, syncAccount, useAccount } from "../lib/account-store.js";
 import { ago, navigate } from "../lib/route.js";
 import { Avatar, AppLink, GoogleButton } from "./account-bits.js";
-import { StarIcon, FlameIcon, SyncIcon, UserIcon } from "./icons.js";
+import { DiceIcon, StarIcon, FlameIcon, SyncIcon, UserIcon } from "./icons.js";
+
+/** Small square button beside a playtest box that fills it with a random word. */
+function RandomButton({ label, onPick, disabled }: { label: string; onPick: () => void; disabled: boolean }) {
+  return (
+    <button
+      type="button"
+      class="dice-btn"
+      aria-label={`Random ${label} word`}
+      title="Random word"
+      disabled={disabled}
+      onClick={onPick}
+    >
+      <DiceIcon size={18} />
+    </button>
+  );
+}
 
 /**
  * Scores save to the account on their own. The button only appears when this device holds a lot
@@ -40,9 +56,12 @@ export function SyncControl() {
 /** The small account menu in the header. Admin tools appear only when the server says this account is an admin. */
 export function AccountButton({
   onPlayTest,
+  onRandomWord,
   onAdmin,
 }: {
   onPlayTest?: (start: string, goal: string, threshold: number, via?: string) => string | null;
+  /** A random word from the vocabulary, other than these. Null while the vocabulary is loading. */
+  onRandomWord?: (avoid: readonly string[]) => string | null;
   onAdmin?: () => void;
 }) {
   const account = useAccount();
@@ -73,6 +92,15 @@ export function AccountButton({
   const profile = account.account?.profile ?? null;
   const stats = account.stats;
   const staff = Boolean(onPlayTest && onAdmin);
+
+  /** Fill one box with a random word that differs from what is in the other two. */
+  function pick(set: (word: string) => void, current: string) {
+    if (!onRandomWord) return;
+    const others = [start, via, goal].filter((word) => word !== current);
+    const word = onRandomWord(others);
+    if (word) set(word);
+    else setPlayError("The word list is still loading.");
+  }
   return (
     <div class="account-wrap" ref={box}>
       <button
@@ -127,43 +155,55 @@ export function AccountButton({
                 >
                   <h3 class="pop-title">Playtest</h3>
                   <p class="pop-text">Try any two words. Nothing is saved, and it stays off the board.</p>
-                  <label class="field">
-                    <span class="field-label">Start</span>
-                    <input
-                      class="field-input"
-                      value={start}
-                      autoCapitalize="none"
-                      autoComplete="off"
-                      spellcheck={false}
-                      placeholder="paris"
-                      onInput={(event) => setStart(event.currentTarget.value)}
-                    />
-                  </label>
-                  <label class="field">
-                    <span class="field-label">Middle word (optional)</span>
-                    <input
-                      class="field-input"
-                      value={via}
-                      autoCapitalize="none"
-                      autoComplete="off"
-                      spellcheck={false}
-                      placeholder="tokyo"
-                      onInput={(event) => setVia(event.currentTarget.value)}
-                    />
+                  <div class="field">
+                    <label class="field-label" for="playtest-start">Start</label>
+                    <div class="field-dice">
+                      <input
+                        id="playtest-start"
+                        class="field-input"
+                        value={start}
+                        autoCapitalize="none"
+                        autoComplete="off"
+                        spellcheck={false}
+                        placeholder="paris"
+                        onInput={(event) => setStart(event.currentTarget.value)}
+                      />
+                      <RandomButton label="start" onPick={() => pick(setStart, start)} disabled={!onRandomWord} />
+                    </div>
+                  </div>
+                  <div class="field">
+                    <label class="field-label" for="playtest-via">Middle word (optional)</label>
+                    <div class="field-dice">
+                      <input
+                        id="playtest-via"
+                        class="field-input"
+                        value={via}
+                        autoCapitalize="none"
+                        autoComplete="off"
+                        spellcheck={false}
+                        placeholder="tokyo"
+                        onInput={(event) => setVia(event.currentTarget.value)}
+                      />
+                      <RandomButton label="middle word" onPick={() => pick(setVia, via)} disabled={!onRandomWord} />
+                    </div>
                     <span class="field-hint">Land here first, then go on to the goal.</span>
-                  </label>
-                  <label class="field">
-                    <span class="field-label">Goal</span>
-                    <input
-                      class="field-input"
-                      value={goal}
-                      autoCapitalize="none"
-                      autoComplete="off"
-                      spellcheck={false}
-                      placeholder="sushi"
-                      onInput={(event) => setGoal(event.currentTarget.value)}
-                    />
-                  </label>
+                  </div>
+                  <div class="field">
+                    <label class="field-label" for="playtest-goal">Goal</label>
+                    <div class="field-dice">
+                      <input
+                        id="playtest-goal"
+                        class="field-input"
+                        value={goal}
+                        autoCapitalize="none"
+                        autoComplete="off"
+                        spellcheck={false}
+                        placeholder="sushi"
+                        onInput={(event) => setGoal(event.currentTarget.value)}
+                      />
+                      <RandomButton label="goal" onPick={() => pick(setGoal, goal)} disabled={!onRandomWord} />
+                    </div>
+                  </div>
                   <label class="field">
                     <span class="field-label">Threshold</span>
                     <input

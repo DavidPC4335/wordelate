@@ -33,6 +33,7 @@ export function TopBar({
   onBoard,
   onHelp,
   onPlayTest,
+  onRandomWord,
   onAdmin,
 }: {
   start: string | null;
@@ -47,6 +48,8 @@ export function TopBar({
   onHelp: () => void;
   /** Present only for an account the server says is an admin. Starts a pair without saving a score. */
   onPlayTest?: (start: string, goal: string, threshold: number, via?: string) => string | null;
+  /** Admin only, with onPlayTest. A random vocabulary word for the playtest boxes. */
+  onRandomWord?: (avoid: readonly string[]) => string | null;
   /** Present only for an account the server says is an admin. Opens the admin page. */
   onAdmin?: () => void;
 }) {
@@ -81,7 +84,7 @@ export function TopBar({
         <button type="button" class="icon-btn" onClick={onHelp} aria-label="How to play" title="How to play">
           <HelpIcon size={20} />
         </button>
-        <AccountButton onPlayTest={onPlayTest} onAdmin={onAdmin} />
+        <AccountButton onPlayTest={onPlayTest} onRandomWord={onRandomWord} onAdmin={onAdmin} />
       </div>
     </header>
   );

@@ -14,7 +14,7 @@ import {
 } from "../lib/standings.js";
 import type { BoardAnswer, BoardSnapshot, BoardStep } from "../lib/standings.js";
 import { calendarDay } from "../lib/storage.js";
-import { adoptAccount, allowHit, buckets, claimScores, getScore, getScoreForUser, linkAccount, rankOf, renameOwn, saveBest, scoreForAccount, setName, topScores } from "./board-db.js";
+import { adoptAccount, allowHit, buckets, claimScores, getScore, getScoreForUser, linkAccount, rankOf, saveBest, scoreForAccount, setName, topScores } from "./board-db.js";
 import type { ScoreRow } from "./board-db.js";
 import { clientIp, fail, json, originAllowed, secureRequest } from "./http.js";
 import type { Failure } from "./http.js";
@@ -308,12 +308,12 @@ export async function handleBoard(request: Request, deps: BoardDeps): Promise<Re
     const row = await getScore(deps.sql, today, session.playerId);
     if (!row) return fail(403, "Only a top score can carry a name.");
     const account = (await deps.account?.(request)) ?? null;
-    // Someone signed in may rename their own entry. Anyone else names a score once.
-    const own = account !== null && row.userId === account.id;
-    if (row.name != null && !own) return fail(409, "This score already has a name.");
+    // A signed-in entry always shows the account's username. It changes on the account page, not here.
+    if (row.userId != null) return fail(409, "Your username is your name on the board. Change it on your account page.");
+    if (row.name != null) return fail(409, "This score already has a name.");
     const rank = await rankOf(deps.sql, today, row.score, row.createdAt);
     if (rank > TOP_SIZE) return fail(403, "Only a top score can carry a name.");
-    const wrote = own && account ? await renameOwn(deps.sql, today, session.playerId, account.id, name) : await setName(deps.sql, today, session.playerId, name);
+    const wrote = await setName(deps.sql, today, session.playerId, name);
     if (!wrote) return fail(409, "This score already has a name.");
     const snapshot = await snapshotFor(deps.sql, today, session.playerId, null, account?.id ?? null);
     return json(snapshot, 200);

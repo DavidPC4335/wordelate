@@ -44,11 +44,17 @@ function rowFrom(record: ScoreRecord): ScoreRow | null {
   };
 }
 
-const SCORE_COLUMNS = "player_id, puzzle_id, score, moves, answer_json, name, user_id, picture, created_at";
+/**
+ * A signed-in player's entry always shows their current username, wherever it appears.
+ * The name stored on the row is only for players who never signed in.
+ */
+const SCORE_COLUMNS =
+  "s.player_id, s.puzzle_id, s.score, s.moves, s.answer_json, COALESCE(u.display_name, s.name) AS name, s.user_id, s.picture, s.created_at";
+const SCORE_FROM = "scores s LEFT JOIN users u ON u.id = s.user_id";
 
 export async function getScore(sql: Sql, day: string, playerId: string): Promise<ScoreRow | null> {
   const record = await sql.get<ScoreRecord>(
-    `SELECT ${SCORE_COLUMNS} FROM scores WHERE day = ? AND player_id = ?`,
+    `SELECT ${SCORE_COLUMNS} FROM ${SCORE_FROM} WHERE s.day = ? AND s.player_id = ?`,
     [day, playerId],
   );
   return record ? rowFrom(record) : null;
@@ -119,7 +125,7 @@ export async function buckets(sql: Sql, day: string): Promise<{ score: number; n
 
 export async function topScores(sql: Sql, day: string, limit: number): Promise<ScoreRow[]> {
   const rows = await sql.all<ScoreRecord>(
-    `SELECT ${SCORE_COLUMNS} FROM scores WHERE day = ? ORDER BY score DESC, created_at ASC LIMIT ?`,
+    `SELECT ${SCORE_COLUMNS} FROM ${SCORE_FROM} WHERE s.day = ? ORDER BY s.score DESC, s.created_at ASC LIMIT ?`,
     [day, limit],
   );
   const out: ScoreRow[] = [];
@@ -160,9 +166,9 @@ export async function scoreForAccount(
 /** This account's score for the day, including the answer. The better score wins if more than one was stored. */
 export async function getScoreForUser(sql: Sql, day: string, userId: string): Promise<ScoreRow | null> {
   const record = await sql.get<ScoreRecord>(
-    `SELECT ${SCORE_COLUMNS} FROM scores
-     WHERE day = ? AND user_id = ?
-     ORDER BY score DESC, created_at ASC
+    `SELECT ${SCORE_COLUMNS} FROM ${SCORE_FROM}
+     WHERE s.day = ? AND s.user_id = ?
+     ORDER BY s.score DESC, s.created_at ASC
      LIMIT 1`,
     [day, userId],
   );
@@ -223,15 +229,6 @@ export async function adoptAccount(
   return updated === 1;
 }
 
-/** A signed-in person changes the name on their own entry. */
-export async function renameOwn(sql: Sql, day: string, playerId: string, userId: string, name: string): Promise<boolean> {
-  const updated = await sql.run(
-    `UPDATE scores SET name = ? WHERE day = ? AND player_id = ? AND user_id = ?`,
-    [name, day, playerId, userId],
-  );
-  return updated === 1;
-}
-
 /** Show or hide a person's picture link on every entry still on the board. */
 export async function setPictureFor(sql: Sql, userId: string, picture: string | null): Promise<void> {
   await sql.run(`UPDATE scores SET picture = ? WHERE user_id = ?`, [picture, userId]);
@@ -266,7 +263,7 @@ export async function daysBefore(sql: Sql, day: string): Promise<string[]> {
 
 export async function scoresOnDay(sql: Sql, day: string): Promise<ScoreRow[]> {
   const rows = await sql.all<ScoreRecord>(
-    `SELECT ${SCORE_COLUMNS} FROM scores WHERE day = ? ORDER BY score DESC, created_at ASC`,
+    `SELECT ${SCORE_COLUMNS} FROM ${SCORE_FROM} WHERE s.day = ? ORDER BY s.score DESC, s.created_at ASC`,
     [day],
   );
   const out: ScoreRow[] = [];

@@ -418,24 +418,33 @@ describe("leaderboard with an account", () => {
     expect(board.you).toMatchObject({ named: true, displayName: "Ada", linked: true, picture: ada.picture });
   });
 
-  it("lets the owner change the name again and again, and nobody else", async () => {
-    const { deps } = harness();
+  it("shows a signed-in player's current username, and changes it only from the account", async () => {
+    const { deps, sql } = harness();
     deps.account = async () => ada;
+    await sql.run(
+      `INSERT INTO users (id, google_sub, email, full_name, display_name, created_at, last_login_at)
+       VALUES (?, 'sub-ada', 'ada@example.com', 'Ada Lovelace', 'Ada', 0, 0)`,
+      [ada.id],
+    );
     const cookie = await session(deps);
     await post(deps, "/api/score", shortPath, cookie);
+    expect((await leaderboard(deps, cookie)).top[0]?.name).toBe("Ada");
 
-    const renamed = await snapshot(await post(deps, "/api/name", { name: "Countess" }, cookie));
-    expect(renamed.you).toMatchObject({ displayName: "Countess", linked: true });
-    const again = await snapshot(await post(deps, "/api/name", { name: "Augusta Ada" }, cookie));
-    expect(again.top[0]?.name).toBe("Augusta Ada");
-    expect((await post(deps, "/api/name", { name: "<b>x</b>" }, cookie)).status).toBe(400);
+    // A per-day board name is refused for a signed-in entry.
+    expect((await post(deps, "/api/name", { name: "Countess" }, cookie)).status).toBe(409);
 
-    // The same browser, signed in as someone else, or signed out, cannot change it.
+    // A new username shows straight away, on today's board and every other.
+    await sql.run(`UPDATE users SET display_name = 'Countess', username_set = 1 WHERE id = ?`, [ada.id]);
+    const board = await leaderboard(deps, cookie);
+    expect(board.top[0]?.name).toBe("Countess");
+    expect(board.you).toMatchObject({ displayName: "Countess", named: true, linked: true });
+
+    // Signed out, or as someone else, the entry still shows Ada's username and cannot be renamed.
     deps.account = async () => bob;
     expect((await post(deps, "/api/name", { name: "Mine now" }, cookie)).status).toBe(409);
     deps.account = async () => null;
     expect((await post(deps, "/api/name", { name: "Mine now" }, cookie)).status).toBe(409);
-    expect((await leaderboard(deps, cookie)).top[0]?.name).toBe("Augusta Ada");
+    expect((await leaderboard(deps, cookie)).top[0]?.name).toBe("Countess");
   });
 
   it("does not hand another account an entry that already belongs to someone", async () => {

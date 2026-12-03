@@ -36,7 +36,7 @@ export function PrivacyPage() {
             </li>
             <li>
               <strong>Game data.</strong> Your scores, moves, points, streaks, friend connections, the looks you have
-              unlocked, and the display name you choose for a leaderboard (your username by default), and, unless you
+              unlocked, your username (shown to friends and on leaderboards), and, unless you
               turn it off, the address of your profile picture. A few accounts we designate as administrators can edit
               upcoming puzzles and the scores and looks on their own account. Every such change is recorded.
             </li>

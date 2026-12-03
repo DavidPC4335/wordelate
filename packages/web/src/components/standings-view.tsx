@@ -2,7 +2,7 @@ import { Fragment } from "preact";
 import { useEffect, useId, useRef, useState } from "preact/hooks";
 import { ANONYMOUS, TOP_SIZE, bellPoint, curveMarker } from "../lib/standings.js";
 import type { BoardEntry, BoardSnapshot, BoardStep } from "../lib/standings.js";
-import { Avatar } from "./account-bits.js";
+import { AppLink, Avatar } from "./account-bits.js";
 import { ArrowIcon, CheckIcon, StarIcon, TrophyIcon } from "./icons.js";
 import { PictureToggle } from "./profile-controls.js";
 
@@ -57,6 +57,7 @@ export function StandingsView({
   onRefresh,
   today = true,
   onRetry,
+  played = false,
 }: {
   snapshot: BoardSnapshot | null;
   state: "loading" | "ready" | "off" | "error";
@@ -66,6 +67,8 @@ export function StandingsView({
   /** False for a past day: the wording changes and no name can be added. */
   today?: boolean;
   onRetry?: () => void;
+  /** This player finished that day's puzzle, even if the board has no score from them. */
+  played?: boolean;
 }) {
   if (state === "off") return null;
   if (state === "loading") return <BoardSkeleton />;
@@ -77,7 +80,7 @@ export function StandingsView({
       ) : (
         <>
           <YourStanding snapshot={snapshot} onName={onName} onRefresh={onRefresh} today={today} />
-          <TopList snapshot={snapshot} />
+          <TopList key={snapshot.day} snapshot={snapshot} hidden={!played && snapshot.you == null} />
         </>
       )}
     </section>
@@ -252,7 +255,6 @@ function Cheer({ you, today, onName, onRefresh }: { you: You; today: boolean; on
   const [draft, setDraft] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
-  const [changing, setChanging] = useState(false);
   const askName = you.nameEligible && !you.named && onName != null;
   const card = useRef<HTMLElement>(null);
   // The board arrives after the dialog opens. Bring the name prompt into view so it is not missed.
@@ -289,7 +291,7 @@ function Cheer({ you, today, onName, onRefresh }: { you: You; today: boolean; on
       <p class="cheer-sub">
         {standing} Score {you.score}.
       </p>
-      {askName || changing ? (
+      {askName ? (
         <form
           class="cheer-form"
           onSubmit={(event) => {
@@ -300,12 +302,11 @@ function Cheer({ you, today, onName, onRefresh }: { you: You; today: boolean; on
             void onName(draft).then((message) => {
               setPending(false);
               setError(message);
-              if (!message) setChanging(false);
             });
           }}
         >
           <label class="cheer-label" for={fieldId}>
-            {changing ? "Change your name on the board" : "Put your name on the board"}
+            Put your name on the board
           </label>
           <div class="cheer-row">
             <input
@@ -320,26 +321,10 @@ function Cheer({ you, today, onName, onRefresh }: { you: You; today: boolean; on
               onInput={(event) => setDraft(event.currentTarget.value)}
             />
             <button type="submit" class="btn btn-go cheer-btn" disabled={pending || draft.trim().length === 0}>
-              {pending ? "Saving…" : changing ? "Save" : "Add my name"}
+              {pending ? "Saving…" : "Add my name"}
             </button>
-            {changing ? (
-              <button
-                type="button"
-                class="text-button"
-                onClick={() => {
-                  setChanging(false);
-                  setError(null);
-                }}
-              >
-                Cancel
-              </button>
-            ) : null}
           </div>
-          <p class="cheer-hint">
-            {changing
-              ? "Changes this day's board only. Change your username in your account to use a new name every day."
-              : `Everyone can see it. Letters and numbers, up to 24. Skip it and you stay ${ANONYMOUS}.`}
-          </p>
+          <p class="cheer-hint">{`Everyone can see it. Letters and numbers, up to 24. Skip it and you stay ${ANONYMOUS}. Log in to use your username instead.`}</p>
           {error ? (
             <p class="cheer-error" role="alert">
               {error}
@@ -353,17 +338,10 @@ function Cheer({ you, today, onName, onRefresh }: { you: You; today: boolean; on
             <span>
               On the board as <strong>{you.displayName}</strong>
             </span>
-            {you.linked && onName ? (
-              <button
-                type="button"
-                class="text-button cheer-change"
-                onClick={() => {
-                  setDraft(you.displayName);
-                  setChanging(true);
-                }}
-              >
-                Change
-              </button>
+            {you.linked ? (
+              <AppLink to="/account" class="text-button cheer-change">
+                Change username
+              </AppLink>
             ) : null}
           </p>
           {you.linked && today ? <PictureToggle onChanged={onRefresh} /> : null}
@@ -373,9 +351,15 @@ function Cheer({ you, today, onName, onRefresh }: { you: You; today: boolean; on
   );
 }
 
-function TopList({ snapshot }: { snapshot: BoardSnapshot }) {
+/**
+ * The best scores. Their answers stay hidden from someone who has not played that day,
+ * until they choose to see them, so opening the board never spoils the puzzle.
+ */
+function TopList({ snapshot, hidden }: { snapshot: BoardSnapshot; hidden: boolean }) {
+  const [revealed, setRevealed] = useState(false);
   if (snapshot.top.length === 0) return null;
   const mine = snapshot.you && snapshot.you.rank <= TOP_SIZE ? snapshot.you.rank : null;
+  const covered = hidden && !revealed;
   return (
     <div class="board-top">
       <div class="board-top-head">
@@ -387,16 +371,30 @@ function TopList({ snapshot }: { snapshot: BoardSnapshot }) {
           {snapshot.total} {snapshot.total === 1 ? "player" : "players"}
         </span>
       </div>
+      {covered ? (
+        <div class="board-hidden-note">
+          <span>Answers are hidden until you play.</span>
+          <button type="button" class="text-button" onClick={() => setRevealed(true)}>
+            Reveal answers
+          </button>
+        </div>
+      ) : null}
       <ol class="board-list">
         {snapshot.top.map((entry, index) => (
-          <Row entry={entry} index={index} mine={entry.rank === mine} key={`${entry.rank}-${entry.name}-${entry.answer}`} />
+          <Row
+            entry={entry}
+            index={index}
+            mine={entry.rank === mine}
+            covered={covered}
+            key={`${entry.rank}-${entry.name}-${entry.answer}`}
+          />
         ))}
       </ol>
     </div>
   );
 }
 
-function Row({ entry, index, mine }: { entry: BoardEntry; index: number; mine: boolean }) {
+function Row({ entry, index, mine, covered }: { entry: BoardEntry; index: number; mine: boolean; covered: boolean }) {
   const classes = ["board-row", entry.rank === 1 ? "board-row-1" : "", mine ? "board-row-you" : ""]
     .filter(Boolean)
     .join(" ");
@@ -415,7 +413,20 @@ function Row({ entry, index, mine }: { entry: BoardEntry; index: number; mine: b
             {entry.score}
           </span>
         </span>
-        <AnswerPath start={entry.start} steps={entry.steps} goal={entry.goal} label={entry.answer} via={entry.via} viaAt={entry.viaAt} />
+        {covered ? (
+          <span class="board-path board-path-hidden" aria-label="Answer hidden">
+            <span class="mini mini-start">{entry.start}</span>
+            <span class="mini mini-hidden" aria-hidden="true">
+              • • •
+            </span>
+            <span class="mini-arrow" aria-hidden="true">
+              <ArrowIcon size={14} />
+            </span>
+            <span class="mini mini-goal">{entry.goal}</span>
+          </span>
+        ) : (
+          <AnswerPath start={entry.start} steps={entry.steps} goal={entry.goal} label={entry.answer} via={entry.via} viaAt={entry.viaAt} />
+        )}
         <span class="board-meta">
           {entry.moves} {entry.moves === 1 ? "move" : "moves"} · ahead of {entry.betterThan}% of players
         </span>

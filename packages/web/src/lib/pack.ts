@@ -24,7 +24,7 @@
  * below 3e-5 by choosing the earliest word in that band, which is the
  * float32 argmax rule on exact ties.
  */
-import { cosine, dequantize, float16BitsToFloat32 } from "@wordelate/game-math";
+import { cosine, dequantize, float16BitsToFloat32, isVariant } from "@wordelate/game-math";
 import { labelCount, labelRejected } from "./labels.js";
 
 const HEADER_BYTES = 14;
@@ -449,4 +449,55 @@ function decodeWords(
   }
   if (cursor !== bytes.length) throw new Error("Vocabulary file has trailing bytes");
   return { words, index };
+}
+
+/** How far down the vocabulary a random word may come from. The list runs from common to rare. */
+const RANDOM_POOL = 12000;
+
+/**
+ * A random everyday word for a playtest: in the display vocabulary, letters only, and not one
+ * of `avoid` or a form of one. Null when the pack has nothing suitable.
+ */
+export function randomWord(pack: Pack, avoid: readonly string[] = [], random: () => number = Math.random): string | null {
+  const limit = Math.min(pack.words.length, RANDOM_POOL);
+  const skip = avoid.map((word) => word.trim().toLowerCase()).filter((word) => word.length > 0);
+  for (let tries = 0; tries < 200; tries++) {
+    const index = Math.floor(random() * limit);
+    const word = pack.words[index];
+    if (!word || pack.display[index] !== 1 || !/^[a-z]{3,}$/.test(word)) continue;
+    if (skip.some((other) => isVariant(word, other))) continue;
+    return word;
+  }
+  return null;
+}
+
+/**
+ * The single word that best closes the gap from `position` to `target`, for an admin playtest hint.
+ * It compares every word with the gap (target − position): a word pointing along it is added, and a
+ * word pointing against it is subtracted. Words in `exclude`, and forms of them, are skipped.
+ */
+export function suggestStep(
+  pack: Pack,
+  position: Float32Array,
+  target: Float32Array,
+  exclude: readonly string[],
+): { op: "+" | "-"; word: string } | null {
+  if (position.length !== target.length) return null;
+  const gap = new Float32Array(target.length);
+  for (let i = 0; i < gap.length; i++) gap[i] = (target[i] ?? 0) - (position[i] ?? 0);
+  const skip = exclude.map((word) => word.trim().toLowerCase()).filter((word) => word.length > 0);
+  let best: { op: "+" | "-"; word: string; score: number } | null = null;
+  for (let index = 0; index < pack.words.length; index++) {
+    const word = pack.words[index];
+    const row = pack.rows[index];
+    if (!word || !row || pack.display[index] !== 1 || !/^[a-z]+$/.test(word)) continue;
+    const similarity = cosine(gap, row);
+    if (!Number.isFinite(similarity)) continue;
+    const op = similarity >= 0 ? "+" : "-";
+    const score = Math.abs(similarity);
+    if (best && score <= best.score) continue;
+    if (skip.some((other) => isVariant(word, other))) continue;
+    best = { op, word, score };
+  }
+  return best ? { op: best.op, word: best.word } : null;
 }
