@@ -2,6 +2,7 @@ import type { ComponentChildren } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import { ArrowIcon, FlameIcon, PlusIcon, StarIcon, UndoIcon } from "./icons.js";
 import { Modal } from "./modal.js";
+import { MAX_MOVES } from "../lib/rules.js";
 
 type Picture = {
   src: string;
@@ -62,7 +63,7 @@ const PAGES: readonly Page[] = [
         tone: "add",
         text: (
           <>
-            Each word you add or take away is <strong>one move</strong>. You have 16.
+            Each word you add or take away is <strong>one move</strong>. You have {MAX_MOVES}.
           </>
         ),
       },

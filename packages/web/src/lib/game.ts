@@ -1,7 +1,8 @@
 import { isVariant, replay } from "@wordelate/game-math";
 import type { Move, ReplaySuccess, VectorFor } from "@wordelate/game-math";
+import { MAX_MOVES } from "./rules.js";
 
-export const MAX_MOVES = 16;
+export { MAX_MOVES };
 
 export type AppliedStep = { op: "+" | "-"; word: string };
 
@@ -27,21 +28,30 @@ export function formatPercent(similarity: number): string {
   return shown.toFixed(1);
 }
 
+/** The fullest the meter reads before a win, so 100% always means solved. */
+export const METER_CAP_BEFORE_WIN = 0.99;
+
 /**
- * Meter value. 0 is the puzzle's starting similarity, 1 is the goal vector.
- * A win is drawn as a completed trip even when the landing vector is not the goal itself.
+ * Meter value. 0 is the leg's starting similarity and 1 is the puzzle's threshold, so 74%
+ * similar against a 75% threshold reads almost full. With no threshold above the start,
+ * the top is the target word itself. Only a win fills it; until then it stops at 99%.
  */
 export function progressTowardGoal(input: {
   similarity: number;
   startSimilarity: number;
   won: boolean;
+  /** The similarity that counts as there. Leave out to measure all the way to the target. */
+  threshold?: number;
 }): number {
   if (input.won) return 1;
-  const span = 1 - input.startSimilarity;
+  const threshold = input.threshold;
+  const top =
+    threshold !== undefined && Number.isFinite(threshold) && threshold - input.startSimilarity > 1e-6 ? threshold : 1;
+  const span = top - input.startSimilarity;
   if (!(span > 1e-6)) return 0;
   const raw = (input.similarity - input.startSimilarity) / span;
   if (!Number.isFinite(raw)) return 0;
-  return Math.min(1, Math.max(0, raw));
+  return Math.min(METER_CAP_BEFORE_WIN, Math.max(0, raw));
 }
 
 /** Public game address. The share sheet attaches this so the link sits in the message. */
@@ -260,7 +270,7 @@ export function describeMoveError(error: string): string {
     case "Word already used":
       return "That word is already in the equation.";
     case "Move limit exceeded":
-      return "You’ve used all 16 moves.";
+      return `You’ve used all ${MAX_MOVES} moves.`;
     case "Nothing to undo":
       return "Nothing to undo.";
     case "Missing word":

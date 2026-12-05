@@ -5,12 +5,13 @@ import type { AdminOverview, QuestionSlot } from "../lib/admin.js";
 import type { Puzzle } from "../lib/puzzles.js";
 import { COSMETICS } from "../lib/rewards.js";
 import type { CosmeticId } from "../lib/rewards.js";
-import { scoreForMoves } from "../lib/storage.js";
-import type { ScoreEntry } from "../lib/storage.js";
+import { scoreForMoves } from "../lib/score.js";
+import type { ScoreEntry } from "../lib/score.js";
 import { adoptAccountScores, adoptUnlocks } from "../lib/account-store.js";
 import { autoId, parseViaAccepted, shortDay } from "../lib/admin-format.js";
 import { AppLink, GoogleButton } from "./account-bits.js";
 import { PageFrame } from "./account-page.js";
+import { MAX_MOVES } from "../lib/rules.js";
 
 type Draft = {
   position: number | null;
@@ -465,8 +466,8 @@ export function AdminPage() {
           onSubmit={(event) => {
             event.preventDefault();
             const moves = Number(scoreDraft.moves);
-            if (!Number.isInteger(moves) || moves < 1 || moves > 16) {
-              setError("Moves must be from 1 to 16.");
+            if (!Number.isInteger(moves) || moves < 1 || moves > MAX_MOVES) {
+              setError(`Moves must be from 1 to ${MAX_MOVES}.`);
               return;
             }
             setScores([...scores, { day: scoreDraft.day, puzzleId: scoreDraft.puzzleId.trim().toLowerCase(), moves, score: scoreForMoves(moves) }]);

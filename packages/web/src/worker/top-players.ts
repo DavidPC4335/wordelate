@@ -3,6 +3,7 @@ import { parseAnswer, retentionStart, shiftDay } from "../lib/standings.js";
 import type { BoardAnswer } from "../lib/standings.js";
 import { archiveKey } from "./archive.js";
 import type { Sql } from "./sql.js";
+import { MAX_MOVES } from "../lib/rules.js";
 
 /** Read access to the private score archive. Older days live only there. */
 export type ArchiveReader = {
@@ -32,7 +33,7 @@ function validResult(value: unknown, day: string): DayResult | null {
   const score = Number(record.score);
   const moves = Number(record.moves);
   if (!Number.isInteger(score) || score < 0 || score > 160) return null;
-  if (!Number.isInteger(moves) || moves < 1 || moves > 16) return null;
+  if (!Number.isInteger(moves) || moves < 1 || moves > MAX_MOVES) return null;
   const answer = parseAnswer(JSON.stringify(record.answer ?? null));
   if (!answer) return null;
   return { userId: record.userId, day, score, moves, answer, createdAt: Number(record.createdAt) || 0 };

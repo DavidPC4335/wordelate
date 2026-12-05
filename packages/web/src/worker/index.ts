@@ -3,7 +3,7 @@ import { retentionStart } from "../lib/standings.js";
 import { decodePack } from "../lib/pack.js";
 import type { Pack } from "../lib/pack.js";
 import { mergePuzzles, puzzleAt } from "../lib/puzzles.js";
-import { calendarDay } from "../lib/storage.js";
+import { calendarDay } from "../lib/score.js";
 import { handleAdmin, handleSchedule } from "./admin.js";
 import { accountFromRequest, handleAccount, isAccountPath } from "./account.js";
 import { ensureSchedule } from "./schedule.js";

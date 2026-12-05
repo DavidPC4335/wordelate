@@ -15,6 +15,8 @@ export type PathDrawState = {
    * [1], when present, is the current nearest word under that line.
    */
   recentLabels: readonly string[];
+  /** How similar the position is to the word in recentLabels[1], from 0 to 1. Null when there is none. */
+  hereSimilarity: number | null;
   /** Latest point is the start vector, so that word is the large label. */
   atStart: boolean;
   /** Latest point has been drawn on the goal, because this position wins. */

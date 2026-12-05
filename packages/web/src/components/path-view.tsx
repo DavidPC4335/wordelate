@@ -1,9 +1,8 @@
-import { isVariant } from "@wordelate/game-math";
+import { cosine, isVariant } from "@wordelate/game-math";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { formatEquation, type AppliedStep } from "../lib/game.js";
-import { LABEL_NEAR_DUPLICATE_CUTOFF, LABEL_WARM_SIMILARITY } from "../lib/game.js";
 import { equationPositions, type PathDrawState } from "../lib/path.js";
-import { nearestLabels, rowFor, type Pack } from "../lib/pack.js";
+import { rowFor, type Pack } from "../lib/pack.js";
 import { projectTo3 } from "../lib/project.js";
 import { cosmeticFor, skyGradient } from "../lib/rewards.js";
 import type { CosmeticId } from "../lib/rewards.js";
@@ -85,7 +84,7 @@ export function PathView({
   goalWord,
   steps,
   position,
-  similarity,
+  nearest,
   won,
   via = null,
   lookId,
@@ -98,7 +97,11 @@ export function PathView({
   goalWord: string;
   steps: readonly AppliedStep[];
   position: Float32Array;
-  similarity: number;
+  /**
+   * The vocabulary word nearest this position, from the game's own scan: null while that scan
+   * is still running, "" when it found nothing. The graph never scans on its own.
+   */
+  nearest: string | null;
   won: boolean;
   /**
    * The middle word, on puzzles that have one. `at` is how many equation steps reached it,
@@ -110,18 +113,22 @@ export function PathView({
 }) {
   const [failed, setFailed] = useState(false);
   const [celebrate, setCelebrate] = useState(false);
-  const [scan, setScan] = useState<ScanHit | null>(null);
   const glRef = useRef<HTMLCanvasElement>(null);
   const labelRef = useRef<HTMLCanvasElement>(null);
   const sceneRef = useRef<PathSceneHandle | null>(null);
   const drawRef = useRef<PathDrawState | null>(null);
-  const stepsRef = useRef(steps);
-  stepsRef.current = steps;
+  // The last finished scan, kept while the next one runs so the label does not blink.
+  const scanRef = useRef<ScanHit | null>(null);
 
   const stepKey = stepKeyOf(steps);
   /** The word the labels aim at: the middle word until reached, then the goal. */
   const targetWord = via && !via.reached ? via.word : goalWord;
   const atStart = stepKey.length === 0;
+  if (nearest !== null) {
+    const raw = nearest.trim();
+    scanRef.current = { key: stepKey, word: raw.length === 0 ? "" : isVariant(raw, targetWord) ? targetWord : raw };
+  }
+  const scan = scanRef.current;
   const equationLabel = formatEquation(startWord, steps);
   const scannedWord = !atStart && !won && scan?.key === stepKey ? scan.word : "";
   const recentLabels = useMemo(() => {
@@ -132,6 +139,14 @@ export function PathView({
     }
     return [equationLabel, second];
   }, [atStart, equationLabel, goalWord, scannedWord, won]);
+
+  // How close the position is to the word drawn under the equation, shown as "(68%)".
+  const shownWord = recentLabels[1] ?? null;
+  const hereSimilarity = useMemo(() => {
+    if (!shownWord) return null;
+    const row = rowFor(pack, shownWord);
+    return row ? cosine(position, row) : null;
+  }, [pack, position, shownWord]);
 
   const look = cosmeticFor(lookId).look;
 
@@ -159,6 +174,7 @@ export function PathView({
       goalWord,
       path,
       recentLabels,
+      hereSimilarity,
       atStart,
       arrived: won,
       via: via && viaPoint ? { point: viaPoint, word: via.word, reached: via.reached } : null,
@@ -166,7 +182,7 @@ export function PathView({
       look,
     };
     // stepKey changes exactly when the applied equation changes, so `steps` is current here.
-  }, [atStart, goal, goalWord, look, lookId, pack, position, recentLabels, start, startWord, stepKey, won, via?.word, via?.vector, via?.reached, via?.at]);
+  }, [atStart, goal, goalWord, hereSimilarity, look, lookId, pack, position, recentLabels, start, startWord, stepKey, won, via?.word, via?.vector, via?.reached, via?.at]);
 
   drawRef.current = drawState;
 
@@ -211,38 +227,6 @@ export function PathView({
       captureRef.current = null;
     };
   }, [captureRef]);
-
-  useEffect(() => {
-    if (atStart || won) return;
-    let cancel = false;
-    const anchors = [{ word: startWord, vector: start }];
-    for (const step of stepsRef.current) {
-      const vector = rowFor(pack, step.word);
-      if (vector) anchors.push({ word: step.word, vector });
-    }
-    const key = stepKey;
-    nearestLabels(
-      pack,
-      position,
-      anchors,
-      targetWord,
-      LABEL_NEAR_DUPLICATE_CUTOFF,
-      similarity,
-      LABEL_WARM_SIMILARITY,
-    )
-      .then((words) => {
-        if (cancel) return;
-        const raw = words[0]?.trim() ?? "";
-        const word = raw.length === 0 ? "" : isVariant(raw, targetWord) ? targetWord : raw;
-        setScan({ key, word });
-      })
-      .catch(() => {
-        if (!cancel) setScan({ key, word: "" });
-      });
-    return () => {
-      cancel = true;
-    };
-  }, [atStart, targetWord, pack, position, similarity, start, startWord, stepKey, won]);
 
   useEffect(() => {
     if (!won) {

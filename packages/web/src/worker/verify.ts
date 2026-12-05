@@ -5,7 +5,7 @@ import { LABEL_NEAR_DUPLICATE_CUTOFF, LABEL_WARM_SIMILARITY, MAX_MOVES, countsAs
 import { nearestLabels, rowFor } from "../lib/pack.js";
 import type { Pack } from "../lib/pack.js";
 import type { Puzzle } from "../lib/puzzles.js";
-import { scoreForMoves } from "../lib/storage.js";
+import { scoreForMoves } from "../lib/score.js";
 
 /** Every move can be taken back once, by undo or reset, so a log is at most twice the cap. */
 export const MAX_LOG = MAX_MOVES * 2;

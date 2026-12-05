@@ -1,6 +1,6 @@
 import { COSMETICS, isEarned, unlockProgress } from "../lib/rewards.js";
 import type { CosmeticId, RewardStats } from "../lib/rewards.js";
-import type { ScoreEntry } from "../lib/storage.js";
+import type { ScoreEntry } from "../lib/score.js";
 import { CheckIcon, FlameIcon, LockIcon, StarIcon, TrophyIcon } from "./icons.js";
 import { LookSwatch } from "./look-swatch.js";
 import { Modal } from "./modal.js";

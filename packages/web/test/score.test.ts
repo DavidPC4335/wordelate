@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calendarDay, nextStreak, scoreForMoves, streakAsOf } from "../src/lib/storage.js";
+import { calendarDay, nextStreak, scoreForMoves, streakAsOf } from "../src/lib/score.js";
 
 describe("scoreForMoves", () => {
   it("starts at 160 and drops by 10 per move, floored at 0", () => {

@@ -1,7 +1,8 @@
 /** Shared board math. The Worker and the page both use these rules. */
 
+import { MAX_MOVES } from "./rules.js";
+
 export const BOARD_DAYS = 7;
-export const ANONYMOUS = "Anonymous";
 export const TOP_SIZE = 5;
 
 const DAY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
@@ -35,6 +36,8 @@ export type BoardEntry = {
   betterThan: number;
   /** Link to the player's profile picture, when they signed in and allow it. */
   picture: string | null;
+  /** False when `name` is the generated nickname of a player who never chose one. */
+  named: boolean;
   /** Marker position on the bell, 1–99, with ties sharing the middle of their band. */
   place: number;
 };
@@ -261,7 +264,7 @@ export function parseAnswer(raw: string): BoardAnswer | null {
     if (typeof record.puzzleId !== "string" || typeof record.start !== "string" || typeof record.goal !== "string") {
       return null;
     }
-    if (!Array.isArray(record.steps) || record.steps.length < 1 || record.steps.length > 16) return null;
+    if (!Array.isArray(record.steps) || record.steps.length < 1 || record.steps.length > MAX_MOVES) return null;
     const steps: BoardStep[] = [];
     for (const step of record.steps) {
       if (!step || typeof step !== "object") return null;

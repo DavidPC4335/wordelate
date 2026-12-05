@@ -18,9 +18,9 @@ import {
   writeUnlockOverride,
   UNLOCK_OVERRIDE_KEY,
   UNLOCKED_KEY,
-  calendarDay,
 } from "./storage.js";
-import type { ScoreEntry } from "./storage.js";
+import { calendarDay } from "./score.js";
+import type { ScoreEntry } from "./score.js";
 
 export const LINKED_KEY = "wordelate.linkedAccount";
 export const SYNCED_AT_KEY = "wordelate.syncedAt";

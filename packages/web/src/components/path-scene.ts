@@ -54,7 +54,7 @@ export type GraphShot = {
  */
 export function spoilerFree(state: PathDrawState): PathDrawState {
   if (state.atStart) return state;
-  return { ...state, recentLabels: state.arrived ? [state.goalWord] : [] };
+  return { ...state, recentLabels: state.arrived ? [state.goalWord] : [], hereSimilarity: null };
 }
 
 function blobFromDataUrl(dataUrl: string): Blob | null {
@@ -652,6 +652,29 @@ export function mountPathScene(gl: HTMLCanvasElement, labels: HTMLCanvasElement)
     context.fillText(text, drawX, drawY);
   }
 
+  /**
+   * "= word" and a smaller "(68%)" after it, centered together on `x` and kept on screen.
+   * The note shares the word's baseline so the two read as one line.
+   */
+  function paintPair(word: string, note: string, x: number, y: number, size: number, color: string): void {
+    const wordFont = `500 ${size}px ${font}`;
+    const noteSize = Math.max(10, Math.round(size * 0.62));
+    const noteFont = `500 ${noteSize}px ${font}`;
+    context.font = wordFont;
+    context.textBaseline = "alphabetic";
+    const measured = context.measureText(word);
+    const wordWidth = measured.width;
+    // `y` is where the word's bottom sat before; its baseline is one descent above that.
+    const baseline = y - (measured.fontBoundingBoxDescent || size * 0.25);
+    context.font = noteFont;
+    const noteWidth = note.length > 0 ? context.measureText(note).width : 0;
+    const total = wordWidth + noteWidth;
+    const right = visibleWidth();
+    const left = Math.min(right - total - 4, Math.max(4, x - total / 2));
+    paintText(word, left, baseline, wordFont, color, "alphabetic", "left");
+    if (note.length > 0) paintText(note, left + wordWidth, baseline, noteFont, color, "alphabetic", "left");
+  }
+
   function fitSize(text: string, size: number, min: number, weight: number): number {
     let next = size;
     context.font = `${weight} ${next}px ${font}`;
@@ -701,15 +724,9 @@ export function mountPathScene(gl: HTMLCanvasElement, labels: HTMLCanvasElement)
     const mainY = head.y - head.radius - 8 - (showWord ? subSize + 4 : 0);
     paintText(text, head.x, mainY, `600 ${size}px ${font}`, color, "bottom", "center");
     if (showWord) {
-      paintText(
-        second,
-        head.x,
-        head.y - head.radius - 6,
-        `500 ${subSize}px ${font}`,
-        look.inkSoft,
-        "bottom",
-        "center",
-      );
+      const similarity = state.hereSimilarity;
+      const note = similarity === null || !Number.isFinite(similarity) ? "" : ` (${Math.round(similarity * 100)}%)`;
+      paintPair(second, note, head.x, head.y - head.radius - 6, subSize, look.inkSoft);
     }
   }
 

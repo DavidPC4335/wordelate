@@ -128,6 +128,22 @@ describe("progress meter", () => {
     ).toBe(0);
   });
 
+  it("fills from the starting similarity to the threshold", () => {
+    expect(progressTowardGoal({ similarity: 0.5, startSimilarity: 0.3, won: false, threshold: 0.7 })).toBeCloseTo(0.5);
+    expect(progressTowardGoal({ similarity: 0.3, startSimilarity: 0.3, won: false, threshold: 0.75 })).toBe(0);
+    // 74% against a 75% threshold reads nearly full.
+    expect(progressTowardGoal({ similarity: 0.74, startSimilarity: 0.3, won: false, threshold: 0.75 })).toBeCloseTo(0.978, 3);
+  });
+
+  it("stops at 99% until the puzzle is actually won", () => {
+    expect(progressTowardGoal({ similarity: 0.8, startSimilarity: 0.3, won: false, threshold: 0.75 })).toBe(0.99);
+    expect(progressTowardGoal({ similarity: 0.8, startSimilarity: 0.3, won: true, threshold: 0.75 })).toBe(1);
+  });
+
+  it("measures to the target itself when the start is already past the threshold", () => {
+    expect(progressTowardGoal({ similarity: 0.9, startSimilarity: 0.8, won: false, threshold: 0.7 })).toBeCloseTo(0.5);
+  });
+
   it("draws a win as a completed trip", () => {
     expect(
       progressTowardGoal({ similarity: 0.61, startSimilarity: 0.16, won: true }),
@@ -245,12 +261,14 @@ describe("shared graph picture", () => {
       goalWord: "sushi",
       path: [],
       recentLabels: ["paris − france + japan", "kyoto"],
+      hereSimilarity: 0.68,
       atStart: false,
       arrived: false,
       lookId: "classic",
       look: {} as never,
     };
     expect(spoilerFree(state).recentLabels).toEqual([]);
+    expect(spoilerFree(state).hereSimilarity).toBeNull();
     expect(spoilerFree({ ...state, arrived: true }).recentLabels).toEqual(["sushi"]);
     expect(spoilerFree({ ...state, atStart: true, recentLabels: ["paris"] }).recentLabels).toEqual(["paris"]);
   });

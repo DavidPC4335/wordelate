@@ -1,8 +1,9 @@
 /** Account rules shared by the Worker and the page. */
 import type { CosmeticId } from "./rewards.js";
 import { daysBetween, isDayKey, shiftDay } from "./standings.js";
-import { scoreForMoves } from "./storage.js";
-import type { ScoreEntry } from "./storage.js";
+import { scoreForMoves } from "./score.js";
+import type { ScoreEntry } from "./score.js";
+import { MAX_MOVES } from "./rules.js";
 
 export const MAX_SYNC_SCORES = 300;
 export const MAX_ACCOUNT_SCORES = 3000;
@@ -76,7 +77,7 @@ export function cleanScore(value: unknown, today: string): ScoreEntry | null {
   const record = value as { puzzleId?: unknown; moves?: unknown; score?: unknown; day?: unknown };
   const { puzzleId, moves, score, day } = record;
   if (typeof puzzleId !== "string" || puzzleId.length > 64 || !PUZZLE_ID.test(puzzleId)) return null;
-  if (typeof moves !== "number" || !Number.isInteger(moves) || moves < 1 || moves > 16) return null;
+  if (typeof moves !== "number" || !Number.isInteger(moves) || moves < 1 || moves > MAX_MOVES) return null;
   if (typeof score !== "number" || score !== scoreForMoves(moves)) return null;
   if (typeof day !== "string" || !isDayKey(day)) return null;
   if (day < EARLIEST_DAY || day > shiftDay(today, 1)) return null;

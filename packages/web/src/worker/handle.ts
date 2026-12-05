@@ -1,7 +1,6 @@
 import type { Puzzle } from "../lib/puzzles.js";
 import type { Pack } from "../lib/pack.js";
 import {
-  ANONYMOUS,
   TOP_SIZE,
   belowCount,
   betterThanPercent,
@@ -13,7 +12,7 @@ import {
   retentionStart,
 } from "../lib/standings.js";
 import type { BoardAnswer, BoardSnapshot, BoardStep } from "../lib/standings.js";
-import { calendarDay } from "../lib/storage.js";
+import { calendarDay } from "../lib/score.js";
 import { adoptAccount, allowHit, buckets, claimScores, getScore, getScoreForUser, linkAccount, rankOf, saveBest, scoreForAccount, setName, topScores } from "./board-db.js";
 import type { ScoreRow } from "./board-db.js";
 import { clientIp, fail, json, originAllowed, secureRequest } from "./http.js";
@@ -21,6 +20,7 @@ import type { Failure } from "./http.js";
 import { issueSession, readCookie, readSession, sessionCookie } from "./session.js";
 import type { Sql } from "./sql.js";
 import { MAX_LOG, verifySolution } from "./verify.js";
+import { nicknameFor } from "../lib/nickname.js";
 
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
@@ -125,7 +125,8 @@ async function snapshotFor(
     const tied = counts.find((bucket) => bucket.score === row.score)?.n ?? 0;
     return {
       rank: index + 1,
-      name: row.name ?? ANONYMOUS,
+      name: row.name ?? nicknameFor(row.playerId),
+      named: row.name != null,
       score: row.score,
       moves: row.moves,
       puzzle: formatPuzzle(row.answer),
@@ -153,7 +154,7 @@ async function snapshotFor(
       place: curvePlace(below, tied, total),
       nameEligible: rank <= TOP_SIZE && row.name == null,
       named: row.name != null,
-      displayName: row.name ?? ANONYMOUS,
+      displayName: row.name ?? nicknameFor(row.playerId),
       picture: row.picture,
       linked: accountId !== null && row.userId === accountId,
       answer: formatBoardAnswer(row.answer),

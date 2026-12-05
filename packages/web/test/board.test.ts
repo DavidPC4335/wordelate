@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import type { Pack } from "../src/lib/pack.js";
 import type { Puzzle } from "../src/lib/puzzles.js";
 import type { BoardSnapshot } from "../src/lib/standings.js";
-import { calendarDay } from "../src/lib/storage.js";
+import { calendarDay } from "../src/lib/score.js";
 import { archiveExpiredDays, archiveKey } from "../src/worker/archive.js";
 import { handleBoard } from "../src/worker/handle.js";
 import type { BoardDeps, BoardLimits } from "../src/worker/handle.js";
@@ -151,7 +151,8 @@ describe("daily board", () => {
     expect(early.you).toMatchObject({ score: 150, rank: 1, total: 1, betterThan: 100, nameEligible: true, named: false });
     expect(early.top[0]).toMatchObject({
       rank: 1,
-      name: "Anonymous",
+      name: expect.stringMatching(/^[A-Z][a-z]+ [A-Z][a-z]+$/),
+      named: false,
       score: 150,
       answer: "alpha + bridge",
       betterThan: 100,

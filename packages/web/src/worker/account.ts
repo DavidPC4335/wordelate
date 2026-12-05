@@ -10,8 +10,8 @@ import {
 } from "../lib/account.js";
 import type { AccountStats, AccountView, FriendView, SyncResult } from "../lib/account.js";
 import { cleanName, shiftDay } from "../lib/standings.js";
-import { calendarDay } from "../lib/storage.js";
-import type { ScoreEntry } from "../lib/storage.js";
+import { calendarDay } from "../lib/score.js";
+import type { ScoreEntry } from "../lib/score.js";
 import {
   addFriendship,
   areFriends,

@@ -2,7 +2,7 @@ import { SCHEDULE_EPOCH } from "./puzzles.js";
 import type { Puzzle } from "./puzzles.js";
 import type { CosmeticId } from "./rewards.js";
 import { daysBetween, shiftDay } from "./standings.js";
-import type { ScoreEntry } from "./storage.js";
+import type { ScoreEntry } from "./score.js";
 
 /** The one account that is always an admin and the only one that can edit the admin list. */
 export const SUPERADMIN_EMAIL = "daviddev4335@gmail.com";

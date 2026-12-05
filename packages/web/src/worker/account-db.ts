@@ -4,7 +4,7 @@ import type { AdminRole } from "../lib/admin.js";
 import { isCosmeticId } from "../lib/rewards.js";
 import type { CosmeticId } from "../lib/rewards.js";
 import { daysBetween } from "../lib/standings.js";
-import type { ScoreEntry } from "../lib/storage.js";
+import type { ScoreEntry } from "../lib/score.js";
 import { forgetUser } from "./board-db.js";
 import type { Sql } from "./sql.js";
 

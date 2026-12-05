@@ -1,6 +1,6 @@
 import { Fragment } from "preact";
 import { useEffect, useId, useRef, useState } from "preact/hooks";
-import { ANONYMOUS, TOP_SIZE, bellPoint, curveMarker } from "../lib/standings.js";
+import { TOP_SIZE, bellPoint, curveMarker } from "../lib/standings.js";
 import type { BoardEntry, BoardSnapshot, BoardStep } from "../lib/standings.js";
 import { AppLink, Avatar } from "./account-bits.js";
 import { ArrowIcon, CheckIcon, StarIcon, TrophyIcon } from "./icons.js";
@@ -324,7 +324,7 @@ function Cheer({ you, today, onName, onRefresh }: { you: You; today: boolean; on
               {pending ? "Saving…" : "Add my name"}
             </button>
           </div>
-          <p class="cheer-hint">{`Everyone can see it. Letters and numbers, up to 24. Skip it and you stay ${ANONYMOUS}. Log in to use your username instead.`}</p>
+          <p class="cheer-hint">{`Everyone can see it. Letters and numbers, up to 24. Skip it and you stay ${you.displayName}. Log in to use your username instead.`}</p>
           {error ? (
             <p class="cheer-error" role="alert">
               {error}
@@ -403,7 +403,7 @@ function Row({ entry, index, mine, covered }: { entry: BoardEntry; index: number
       <span class={medalClass(entry.rank)}>{entry.rank}</span>
       <span class="board-main">
         <span class="board-who">
-          <span class={entry.name === ANONYMOUS ? "board-who-name board-anon" : "board-who-name"}>
+          <span class={!entry.named ? "board-who-name board-anon" : "board-who-name"}>
             {entry.picture ? <Avatar name={entry.name} picture={entry.picture} size={22} /> : null}
             {entry.name}
             {mine ? <span class="board-you-tag">You</span> : null}
