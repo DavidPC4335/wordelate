@@ -5,6 +5,13 @@ import type { BoardEntry, BoardSnapshot, BoardStep } from "../lib/standings.js";
 import { AppLink, Avatar } from "./account-bits.js";
 import { ArrowIcon, CheckIcon, StarIcon, TrophyIcon } from "./icons.js";
 import { PictureToggle } from "./profile-controls.js";
+import { bonusInScore } from "../lib/score.js";
+
+/** " · +7 time" when the entry carries a time bonus. Older entries and a 0 bonus show nothing. */
+function timeBonusText(score: number, moves: number): string {
+  const bonus = bonusInScore(score, moves);
+  return bonus ? ` · +${bonus} time` : "";
+}
 
 type You = NonNullable<BoardSnapshot["you"]>;
 type NameHandler = (name: string) => Promise<string | null>;
@@ -428,7 +435,8 @@ function Row({ entry, index, mine, covered }: { entry: BoardEntry; index: number
           <AnswerPath start={entry.start} steps={entry.steps} goal={entry.goal} label={entry.answer} via={entry.via} viaAt={entry.viaAt} />
         )}
         <span class="board-meta">
-          {entry.moves} {entry.moves === 1 ? "move" : "moves"} · ahead of {entry.betterThan}% of players
+          {entry.moves} {entry.moves === 1 ? "move" : "moves"}
+          {timeBonusText(entry.score, entry.moves)} · ahead of {entry.betterThan}% of players
         </span>
       </span>
     </li>

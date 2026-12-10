@@ -20,12 +20,32 @@ describe("cleanScore", () => {
   });
 
   it("rejects points that do not match the moves, and bad shapes", () => {
-    expect(cleanScore({ day: TODAY, puzzleId: "a-b", moves: 3, score: 131 }, TODAY)).toBeNull();
+    // Move points plus a time bonus of 0 to 9. Anything outside that cannot come from 3 moves.
+    expect(cleanScore({ day: TODAY, puzzleId: "a-b", moves: 3, score: 129 }, TODAY)).toBeNull();
+    expect(cleanScore({ day: TODAY, puzzleId: "a-b", moves: 3, score: 140 }, TODAY)).toBeNull();
+    expect(cleanScore({ day: TODAY, puzzleId: "a-b", moves: 3, score: 130.5 }, TODAY)).toBeNull();
     expect(cleanScore({ day: TODAY, puzzleId: "../etc", moves: 3, score: 130 }, TODAY)).toBeNull();
     expect(cleanScore({ day: TODAY, puzzleId: "a".repeat(65), moves: 3, score: 130 }, TODAY)).toBeNull();
     expect(cleanScore({ day: TODAY, puzzleId: "a-b", moves: "3", score: 130 }, TODAY)).toBeNull();
     expect(cleanScore(undefined, TODAY)).toBeNull();
     expect(cleanScore([], TODAY)).toBeNull();
+  });
+});
+
+describe("cleanScore with a time bonus", () => {
+  it("accepts every bonus from 0 to 9 and nothing past it", () => {
+    for (let bonus = 0; bonus <= 9; bonus++) {
+      expect(cleanScore({ day: TODAY, puzzleId: "a-b", moves: 3, score: 130 + bonus }, TODAY)).toEqual({
+        day: TODAY,
+        puzzleId: "a-b",
+        moves: 3,
+        score: 130 + bonus,
+      });
+    }
+    expect(cleanScore({ day: TODAY, puzzleId: "a-b", moves: 16, score: 9 }, TODAY)).not.toBeNull();
+    expect(cleanScore({ day: TODAY, puzzleId: "a-b", moves: 16, score: 10 }, TODAY)).toBeNull();
+    expect(cleanScore({ day: TODAY, puzzleId: "a-b", moves: 1, score: 159 }, TODAY)).not.toBeNull();
+    expect(cleanScore({ day: TODAY, puzzleId: "a-b", moves: 1, score: 160 }, TODAY)).toBeNull();
   });
 });
 

@@ -2,9 +2,9 @@
  * Scores, streaks and calendar days. No browser or Worker APIs, so the page and the
  * Worker share it. Saving these to the device lives in storage.ts.
  */
-import { SCORE_TIMEZONE } from "./rules.js";
+import { SCORE_TIMEZONE, TIME_BONUS_MAX, TIME_BONUS_SECONDS_PER_POINT } from "./rules.js";
 
-export { SCORE_TIMEZONE };
+export { SCORE_TIMEZONE, TIME_BONUS_MAX, TIME_BONUS_SECONDS_PER_POINT };
 
 export const DAY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
@@ -26,6 +26,65 @@ export type StreakState = {
 export function scoreForMoves(moves: number): number {
   if (!Number.isFinite(moves) || moves <= 0) return 160;
   return Math.max(0, 160 - 10 * moves);
+}
+
+/** The time bonus is always a whole number from 0 to TIME_BONUS_MAX, whatever goes in. */
+export function clampBonus(bonus: number, max = TIME_BONUS_MAX): number {
+  if (!Number.isFinite(bonus)) return 0;
+  return Math.min(max, Math.max(0, Math.floor(bonus)));
+}
+
+/**
+ * Time bonus for an average time per guess. One point is lost for every `secondsPerPoint`
+ * of average, counted from the bonus that would reach 0 at (max + 1) × secondsPerPoint.
+ * With the defaults that is 9 points under 3 s, 8 under 4.5 s, down to 0 at 15 s or more.
+ * A missing or broken average earns nothing.
+ */
+export function timeBonusFor(
+  averageMs: number,
+  options: { max?: number; secondsPerPoint?: number } = {},
+): number {
+  const max = options.max ?? TIME_BONUS_MAX;
+  const step = options.secondsPerPoint ?? TIME_BONUS_SECONDS_PER_POINT;
+  if (!Number.isFinite(averageMs) || averageMs < 0 || !(step > 0)) return 0;
+  const lost = Math.floor(averageMs / 1000 / step);
+  return clampBonus(max + 1 - lost, max);
+}
+
+/** The average time per guess. Words added or taken away are guesses; undo and reset are not. */
+export function averageGuessMs(elapsedMs: number, guesses: number): number {
+  if (!Number.isFinite(elapsedMs) || !Number.isFinite(guesses) || guesses < 1) return Number.POSITIVE_INFINITY;
+  return Math.max(0, elapsedMs) / Math.floor(guesses);
+}
+
+/** The bonus for a whole game: time from Begin to the last guess, shared across every guess. */
+export function timeBonusForPlay(elapsedMs: number, guesses: number): number {
+  return timeBonusFor(averageGuessMs(elapsedMs, guesses));
+}
+
+/** Points for a win: the move points plus a time bonus held to 0–TIME_BONUS_MAX. */
+export function scoreForWin(moves: number, bonus: number): number {
+  return scoreForMoves(moves) + clampBonus(bonus);
+}
+
+/** The time bonus inside a stored score, or null when the score cannot come from these moves. */
+export function bonusInScore(score: number, moves: number): number | null {
+  if (!Number.isInteger(score) || !Number.isInteger(moves)) return null;
+  const bonus = score - scoreForMoves(moves);
+  return bonus >= 0 && bonus <= TIME_BONUS_MAX ? bonus : null;
+}
+
+/**
+ * How long until the projected bonus drops a point, given the time so far and the guesses made.
+ * Null once it is already 0. Used by the countdown between turns.
+ */
+export function msUntilBonusDrops(elapsedMs: number, guessesSoFar: number): number | null {
+  const next = Math.max(1, Math.floor(guessesSoFar) + 1);
+  const bonus = timeBonusForPlay(elapsedMs, next);
+  if (bonus <= 0) return null;
+  // From `bonus` the next point goes once the average reaches (max + 2 - bonus) steps.
+  const limitAverage = (TIME_BONUS_MAX + 2 - bonus) * TIME_BONUS_SECONDS_PER_POINT * 1000;
+  return Math.max(0, limitAverage * next - elapsedMs);
 }
 
 /** YYYY-MM-DD in the puzzle timezone. The browser zone is not used. */

@@ -11,7 +11,7 @@ import type { BoardDeps, BoardLimits } from "../src/worker/handle.js";
 import type { Sql } from "../src/worker/sql.js";
 
 const SECRET = "test-secret-test-secret-test-secret";
-const SCHEMA = ["0001_board.sql", "0002_accounts.sql", "0003_profile.sql", "0004_admin.sql"]
+const SCHEMA = ["0001_board.sql", "0002_accounts.sql", "0003_profile.sql", "0004_admin.sql", "0005_time_bonus.sql"]
   .map((file) => readFileSync(new URL(`../migrations/${file}`, import.meta.url), "utf8"))
   .join("\n");
 const NOW = Date.parse("2026-11-20T15:00:00.000Z");
@@ -147,7 +147,7 @@ describe("daily board", () => {
     const { deps, clock } = harness();
     const first = await session(deps);
     const early = await snapshot(await post(deps, "/api/score", shortPath, first));
-    expect(early.submitted).toEqual({ score: 150, counted: true });
+    expect(early.submitted).toEqual({ score: 150, counted: true, bonus: 0 });
     expect(early.you).toMatchObject({ score: 150, rank: 1, total: 1, betterThan: 100, nameEligible: true, named: false });
     expect(early.top[0]).toMatchObject({
       rank: 1,
@@ -180,7 +180,7 @@ describe("daily board", () => {
         ],
       }, cookie),
     );
-    expect(scored.submitted).toEqual({ score: 140, counted: true });
+    expect(scored.submitted).toEqual({ score: 140, counted: true, bonus: 0 });
     expect(scored.top[0]?.answer).toBe("alpha + bridge");
     expect(scored.top[0]?.moves).toBe(2);
   });
@@ -192,7 +192,7 @@ describe("daily board", () => {
     for (let i = 0; i < 15; i++) steps.push({ op: "+", word: "hop" }, { op: "-", word: "hop" });
     steps.push({ op: "+", word: "bridge" });
     const scored = await snapshot(await post(deps, "/api/score", { puzzleId: "alpha-omega", steps }, cookie));
-    expect(scored.submitted).toEqual({ score: 0, counted: true });
+    expect(scored.submitted).toEqual({ score: 0, counted: true, bonus: 0 });
     expect(scored.top[0]?.moves).toBe(16);
     const tooLong = [...steps, { op: "-", word: "bridge" }, { op: "+", word: "bridge" }];
     const refused = await post(deps, "/api/score", { puzzleId: "alpha-omega", steps: tooLong }, cookie);
@@ -217,7 +217,7 @@ describe("daily board", () => {
     clock.now += 10;
     const sixth = await session(deps);
     const low = await snapshot(await post(deps, "/api/score", longPath, sixth));
-    expect(low.submitted).toEqual({ score: 140, counted: true });
+    expect(low.submitted).toEqual({ score: 140, counted: true, bonus: 0 });
     expect(low.you).toMatchObject({ score: 140, rank: 6, nameEligible: false, betterThan: 16 });
     expect(low.top).toHaveLength(5);
     expect(low.top[0]?.betterThan).toBe(33);
@@ -267,11 +267,11 @@ describe("daily board", () => {
     await post(deps, "/api/score", longPath, cookie);
     clock.now += 500;
     const better = await snapshot(await post(deps, "/api/score", shortPath, cookie));
-    expect(better.submitted).toEqual({ score: 150, counted: true });
+    expect(better.submitted).toEqual({ score: 150, counted: true, bonus: 0 });
     expect(better.you).toMatchObject({ score: 150, rank: 1 });
     const stale = await post(deps, "/api/score", longPath, cookie);
     const held = await snapshot(stale);
-    expect(held.submitted).toEqual({ score: 140, counted: false });
+    expect(held.submitted).toEqual({ score: 140, counted: false, bonus: 0 });
     expect(held.you?.score).toBe(150);
     const buckets = await sql.all<{ score: number; n: number }>("SELECT score, n FROM buckets", []);
     expect(buckets).toEqual([{ score: 150, n: 1 }]);
@@ -565,5 +565,128 @@ describe("leaderboard with an account", () => {
     await post(deps, "/api/score", shortPath, cookie);
     expect((await post(deps, "/api/name", { name: "Zed" }, cookie)).status).toBe(200);
     expect((await post(deps, "/api/name", { name: "Zed2" }, cookie)).status).toBe(409);
+  });
+});
+
+describe("time bonus on the board", () => {
+  it("adds a bonus from the Begin press to the score, ranks on the total, and shows it", async () => {
+    const { deps, clock } = harness();
+    const quick = await session(deps);
+    expect((await post(deps, "/api/begin", { puzzleId: "alpha-omega" }, quick)).status).toBe(200);
+    clock.now += 2000;
+    const fast = await snapshot(await post(deps, "/api/score", { ...shortPath, elapsedMs: 1900 }, quick));
+    expect(fast.submitted).toEqual({ score: 159, counted: true, bonus: 9 });
+    expect(fast.top[0]).toMatchObject({ score: 159, moves: 1 });
+
+    // Same moves, slower: 6 s for one guess earns 7. It ranks below the quicker player.
+    const slow = await session(deps);
+    await post(deps, "/api/begin", { puzzleId: "alpha-omega" }, slow);
+    clock.now += 6000;
+    const later = await snapshot(await post(deps, "/api/score", { ...shortPath, elapsedMs: 6000 }, slow));
+    expect(later.submitted).toEqual({ score: 157, counted: true, bonus: 7 });
+    expect(later.top.map((entry) => entry.score)).toEqual([159, 157]);
+    expect(later.you).toMatchObject({ rank: 2 });
+  });
+
+  it("keeps the first Begin, so pressing again cannot reset the clock", async () => {
+    const { deps, clock } = harness();
+    const cookie = await session(deps);
+    const first = (await (await post(deps, "/api/begin", { puzzleId: "alpha-omega" }, cookie)).json()) as { startedAt: number };
+    clock.now += 40_000;
+    const again = (await (await post(deps, "/api/begin", { puzzleId: "alpha-omega" }, cookie)).json()) as { startedAt: number };
+    expect(again.startedAt).toBe(first.startedAt);
+    // The page claims it was instant. The Worker saw 40 s, so the bonus is 0.
+    const scored = await snapshot(await post(deps, "/api/score", { ...shortPath, elapsedMs: 0 }, cookie));
+    expect(scored.submitted).toEqual({ score: 150, counted: true, bonus: 0 });
+  });
+
+  it("gives no bonus without a Begin, and ignores a broken time", async () => {
+    const { deps } = harness();
+    const cookie = await session(deps);
+    const none = await snapshot(await post(deps, "/api/score", { ...shortPath, elapsedMs: 10 }, cookie));
+    expect(none.submitted).toEqual({ score: 150, counted: true, bonus: 0 });
+
+    const other = await session(deps);
+    await post(deps, "/api/begin", { puzzleId: "alpha-omega" }, other);
+    for (const elapsedMs of [-5, "1", Number.MAX_VALUE, null]) {
+      const response = await post(deps, "/api/score", { ...shortPath, elapsedMs }, other);
+      expect(response.status).toBe(200);
+      const body = (await response.json()) as BoardSnapshot;
+      expect(body.submitted?.bonus).toBeGreaterThanOrEqual(0);
+      expect(body.submitted?.bonus).toBeLessThanOrEqual(9);
+    }
+  });
+
+  it("spreads the time over every guess, counting an undone word", async () => {
+    const { deps, clock } = harness();
+    const cookie = await session(deps);
+    await post(deps, "/api/begin", { puzzleId: "alpha-omega" }, cookie);
+    clock.now += 9000;
+    // Three moves logged, two count as guesses (the undo is free): 9 s over 2 is 4.5 s a guess, which earns 8.
+    const scored = await snapshot(
+      await post(deps, "/api/score", {
+        puzzleId: "alpha-omega",
+        steps: [
+          { op: "+", word: "hop" },
+          { op: "-", word: "hop" },
+          { op: "+", word: "bridge" },
+        ],
+        elapsedMs: 9000,
+      }, cookie),
+    );
+    expect(scored.submitted).toEqual({ score: 148, counted: true, bonus: 8 });
+  });
+
+  it("keeps the better total when the same player scores again", async () => {
+    const { deps, clock } = harness();
+    const cookie = await session(deps);
+    await post(deps, "/api/begin", { puzzleId: "alpha-omega" }, cookie);
+    clock.now += 2000;
+    await post(deps, "/api/score", { ...shortPath, elapsedMs: 2000 }, cookie);
+    clock.now += 60_000;
+    const again = await snapshot(await post(deps, "/api/score", { ...shortPath, elapsedMs: 62_000 }, cookie));
+    expect(again.submitted).toEqual({ score: 150, counted: false, bonus: 0 });
+    expect(again.you?.score).toBe(159);
+  });
+
+  it("only begins today's puzzle, and only with a session", async () => {
+    const { deps } = harness();
+    const cookie = await session(deps);
+    expect((await post(deps, "/api/begin", { puzzleId: "side-quest" }, cookie)).status).toBe(400);
+    expect((await post(deps, "/api/begin", { puzzleId: "../x" }, cookie)).status).toBe(400);
+    expect((await post(deps, "/api/begin", { puzzleId: "alpha-omega" }, "")).status).toBe(401);
+  });
+
+  it("refuses a stored score outside 0 to 9 of the move points", async () => {
+    const { sql } = harness();
+    const row = ["2026-11-20", "11111111-1111-4111-8111-111111111111", "alpha-omega", 1, '{"a":1}', 1];
+    await expect(
+      sql.run(`INSERT INTO scores (day, player_id, puzzle_id, score, moves, answer_json, created_at) VALUES (?, ?, ?, 159, ?, ?, ?)`, row),
+    ).resolves.toBe(1);
+    await expect(
+      sql.run(`INSERT INTO scores (day, player_id, puzzle_id, score, moves, answer_json, created_at) VALUES (?, ?, ?, 160, ?, ?, ?)`, [
+        "2026-11-21",
+        ...row.slice(1),
+      ]),
+    ).rejects.toThrow(/CHECK/);
+    await expect(
+      sql.run(`INSERT INTO scores (day, player_id, puzzle_id, score, moves, answer_json, created_at) VALUES (?, ?, ?, 149, ?, ?, ?)`, [
+        "2026-11-22",
+        ...row.slice(1),
+      ]),
+    ).rejects.toThrow(/CHECK/);
+  });
+
+  it("clears old Begin times with the archive", async () => {
+    const { deps, clock, sql } = harness();
+    clock.now = Date.parse("2026-11-10T15:00:00.000Z");
+    const cookie = await session(deps);
+    // The harness's daily puzzle is the same id every day.
+    await post(deps, "/api/begin", { puzzleId: "alpha-omega" }, cookie);
+    clock.now = NOW;
+    await post(deps, "/api/begin", { puzzleId: "alpha-omega" }, cookie);
+    await archiveExpiredDays(sql, { async put() {} }, "2026-11-14", clock.now);
+    const left = await sql.all<{ day: string }>("SELECT day FROM starts ORDER BY day", []);
+    expect(left.map((row) => row.day)).toEqual(["2026-11-20"]);
   });
 });

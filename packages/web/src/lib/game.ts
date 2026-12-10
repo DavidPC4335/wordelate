@@ -99,6 +99,8 @@ export function shareText(input: {
   similarity: number;
   won: boolean;
   points: number;
+  /** The time bonus inside `points`, on a timed win. */
+  timeBonus?: number | null;
   par: number | null;
   streak: number;
   practice: boolean;
@@ -111,7 +113,8 @@ export function shareText(input: {
     const par = input.par ? ` (par ${input.par})` : "";
     const streak = !input.practice && input.streak >= 2 ? ` ${input.streak} day streak.` : "";
     const route = input.via ? `${input.start} via ${input.via} to ${input.goal}` : `${input.start} to ${input.goal}`;
-    lines.push(`I got from ${route} in ${moves}${par}.${streak}`);
+    const time = input.timeBonus != null && input.timeBonus > 0 ? ` +${input.timeBonus} time bonus.` : "";
+    lines.push(`I got from ${route} in ${moves}${par}.${time}${streak}`);
   } else {
     const pair = input.via ? `${input.start}→${input.via}→${input.goal}` : `${input.start}→${input.goal}`;
     lines.push(`${title}: ${pair}`);

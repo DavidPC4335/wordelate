@@ -277,6 +277,34 @@ export async function scoresOnDay(sql: Sql, day: string): Promise<ScoreRow[]> {
 export async function deleteDay(sql: Sql, day: string): Promise<void> {
   await sql.run(`DELETE FROM scores WHERE day = ?`, [day]);
   await sql.run(`DELETE FROM buckets WHERE day = ?`, [day]);
+  await sql.run(`DELETE FROM starts WHERE day = ?`, [day]);
+}
+
+/**
+ * Remember when this browser pressed Begin on the day's puzzle. The first press is kept,
+ * so pressing again later never resets the clock. Returns the time that counts.
+ */
+export async function beginPlay(sql: Sql, day: string, playerId: string, puzzleId: string, now: number): Promise<number> {
+  await sql.run(
+    `INSERT INTO starts (day, player_id, puzzle_id, started_at) VALUES (?, ?, ?, ?)
+     ON CONFLICT DO NOTHING`,
+    [day, playerId, puzzleId, now],
+  );
+  return (await startedAt(sql, day, playerId, puzzleId)) ?? now;
+}
+
+/** When this browser began the puzzle, or null if it never pressed Begin. */
+export async function startedAt(sql: Sql, day: string, playerId: string, puzzleId: string): Promise<number | null> {
+  const record = await sql.get<{ started_at: number }>(
+    `SELECT started_at FROM starts WHERE day = ? AND player_id = ? AND puzzle_id = ?`,
+    [day, playerId, puzzleId],
+  );
+  return record ? Number(record.started_at) : null;
+}
+
+/** Start times only matter on the day they were made. */
+export async function deleteStartsBefore(sql: Sql, day: string): Promise<void> {
+  await sql.run(`DELETE FROM starts WHERE day < ?`, [day]);
 }
 
 export async function deleteExpiredHits(sql: Sql, now: number): Promise<void> {

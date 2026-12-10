@@ -12,8 +12,9 @@ import {
   retentionStart,
 } from "../lib/standings.js";
 import type { BoardAnswer, BoardSnapshot, BoardStep } from "../lib/standings.js";
-import { calendarDay } from "../lib/score.js";
-import { adoptAccount, allowHit, buckets, claimScores, getScore, getScoreForUser, linkAccount, rankOf, saveBest, scoreForAccount, setName, topScores } from "./board-db.js";
+import { TIME_BONUS_LATENCY_SLACK_MS } from "../lib/rules.js";
+import { calendarDay, clampBonus, scoreForWin, timeBonusForPlay } from "../lib/score.js";
+import { adoptAccount, allowHit, beginPlay, buckets, claimScores, getScore, getScoreForUser, linkAccount, rankOf, saveBest, scoreForAccount, setName, startedAt, topScores } from "./board-db.js";
 import type { ScoreRow } from "./board-db.js";
 import { clientIp, fail, json, originAllowed, secureRequest } from "./http.js";
 import type { Failure } from "./http.js";
@@ -31,6 +32,8 @@ export type BoardLimits = {
   scorePerHour: number;
   scorePerDay: number;
   namePerHour: number;
+  /** Begin presses. Left out, it is BOARD_LIMITS.beginPerHour. */
+  beginPerHour?: number;
 };
 
 export const BOARD_LIMITS: BoardLimits = {
@@ -38,6 +41,7 @@ export const BOARD_LIMITS: BoardLimits = {
   scorePerHour: 80,
   scorePerDay: 200,
   namePerHour: 15,
+  beginPerHour: 60,
 };
 
 export type BoardDeps = {
@@ -75,9 +79,20 @@ async function readBody(request: Request): Promise<{ ok: true; value: unknown } 
 const STEP_WORD = /^[a-z]{1,32}$/;
 const PUZZLE_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
-function parseSteps(value: unknown): { puzzleId: string; steps: BoardStep[]; via: number | null } | Failure {
+/** A day in milliseconds. A longer game earns no time bonus anyway. */
+const MAX_ELAPSED_MS = DAY_MS;
+
+type ParsedScore = {
+  puzzleId: string;
+  steps: BoardStep[];
+  via: number | null;
+  /** The page's own time from Begin to the winning guess. Null when it sent none. */
+  elapsedMs: number | null;
+};
+
+function parseSteps(value: unknown): ParsedScore | Failure {
   if (!value || typeof value !== "object") return { ok: false, status: 400, error: "That solution does not score." };
-  const record = value as { puzzleId?: unknown; steps?: unknown; via?: unknown };
+  const record = value as { puzzleId?: unknown; steps?: unknown; via?: unknown; elapsedMs?: unknown };
   if (typeof record.puzzleId !== "string" || !PUZZLE_ID.test(record.puzzleId) || record.puzzleId.length > 64) {
     return { ok: false, status: 400, error: "That solution does not score." };
   }
@@ -102,7 +117,42 @@ function parseSteps(value: unknown): { puzzleId: string; steps: BoardStep[]; via
     }
     via = record.via;
   }
-  return { puzzleId: record.puzzleId, steps, via };
+  // Older pages never send `elapsedMs`. Anything that is not a plain time is ignored, never trusted.
+  let elapsedMs: number | null = null;
+  if (typeof record.elapsedMs === "number" && Number.isFinite(record.elapsedMs) && record.elapsedMs >= 0) {
+    elapsedMs = Math.min(MAX_ELAPSED_MS, Math.floor(record.elapsedMs));
+  }
+  return { puzzleId: record.puzzleId, steps, via, elapsedMs };
+}
+
+/**
+ * The time bonus the Worker grants. It runs from this browser's first Begin press to now.
+ * The page's own time is used when it is close to that, so a slow trip here costs nothing,
+ * but a page can never claim to be more than the slack quicker than the Worker saw.
+ * No Begin on record earns no bonus.
+ */
+export function grantedBonus(input: {
+  startedAt: number | null;
+  now: number;
+  claimedMs: number | null;
+  guesses: number;
+  slackMs?: number;
+}): number {
+  if (input.startedAt === null || input.guesses < 1) return 0;
+  const slack = input.slackMs ?? TIME_BONUS_LATENCY_SLACK_MS;
+  const seen = Math.max(0, input.now - input.startedAt);
+  const floor = Math.max(0, seen - slack);
+  const elapsed = input.claimedMs === null ? seen : Math.min(seen, Math.max(floor, input.claimedMs));
+  return clampBonus(timeBonusForPlay(elapsed, input.guesses));
+}
+
+function parseBegin(value: unknown): { puzzleId: string } | Failure {
+  if (!value || typeof value !== "object") return { ok: false, status: 400, error: "That puzzle cannot begin." };
+  const puzzleId = (value as { puzzleId?: unknown }).puzzleId;
+  if (typeof puzzleId !== "string" || puzzleId.length > 64 || !PUZZLE_ID.test(puzzleId)) {
+    return { ok: false, status: 400, error: "That puzzle cannot begin." };
+  }
+  return { puzzleId };
 }
 
 /** The middle word fields, only when the answer has them, so older answers keep their exact shape. */
@@ -241,6 +291,27 @@ export async function handleBoard(request: Request, deps: BoardDeps): Promise<Re
     return json(snapshot, 200);
   }
 
+  if (url.pathname === "/api/begin" && request.method === "POST") {
+    const session = await readSession(deps.secret, readCookie(request.headers.get("cookie")) ?? "", now);
+    if (!session) return fail(401, "Play again to join the board.");
+    const allowed = await allowHit(
+      deps.sql,
+      `player:${session.playerId}:begin:${Math.floor(now / HOUR_MS)}`,
+      limits.beginPerHour ?? BOARD_LIMITS.beginPerHour ?? 60,
+      now,
+      HOUR_MS,
+    );
+    if (!allowed) return fail(429, "Too many requests from this connection. Try again later.");
+    const body = await readBody(request);
+    if (!body.ok) return fail(body.status, body.error);
+    const parsed = parseBegin(body.value);
+    if (!("puzzleId" in parsed)) return fail(parsed.status, parsed.error);
+    // Only today's puzzle has a clock that counts. Past days and playtests keep time on the page.
+    if (parsed.puzzleId !== deps.dailyPuzzleId) return fail(400, "That puzzle is not today's.");
+    const started = await beginPlay(deps.sql, today, session.playerId, parsed.puzzleId, now);
+    return json({ startedAt: started }, 200);
+  }
+
   if (url.pathname === "/api/score" && request.method === "POST") {
     const session = await readSession(deps.secret, readCookie(request.headers.get("cookie")) ?? "", now);
     if (!session) return fail(401, "Play again to join the board.");
@@ -270,20 +341,27 @@ export async function handleBoard(request: Request, deps: BoardDeps): Promise<Re
         return fail(409, "This account already finished today.");
       }
     }
+    const bonus = grantedBonus({
+      startedAt: await startedAt(deps.sql, today, session.playerId, puzzle.id),
+      now,
+      claimedMs: parsed.elapsedMs,
+      guesses: verified.moves,
+    });
+    const score = scoreForWin(verified.moves, bonus);
     const saved = await saveBest(deps.sql, today, session.playerId, {
       puzzleId: puzzle.id,
-      score: verified.score,
+      score,
       moves: verified.moves,
       answer: verified.answer,
       createdAt: now,
     });
-    console.log(JSON.stringify({ event: "score", day: today, puzzleId: puzzle.id, score: verified.score, counted: saved.counted }));
+    console.log(JSON.stringify({ event: "score", day: today, puzzleId: puzzle.id, score, bonus, counted: saved.counted }));
     await nameFromAccount(deps, today, session.playerId, account);
     const snapshot = await snapshotFor(
       deps.sql,
       today,
       session.playerId,
-      { score: verified.score, counted: saved.counted },
+      { score, counted: saved.counted, bonus },
       account?.id ?? null,
     );
     return json(snapshot, 200);

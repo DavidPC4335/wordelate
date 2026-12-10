@@ -1,5 +1,6 @@
 import type { ComponentChildren } from "preact";
 import { useRef, useState } from "preact/hooks";
+import { BeginGate } from "./components/begin-gate.js";
 import { GameDialogs } from "./components/game-dialogs.js";
 import type { DialogFlags } from "./components/game-dialogs.js";
 import { GameDock } from "./components/game-dock.js";
@@ -15,7 +16,7 @@ import { appliedSteps, describeMoveError, shareText } from "./lib/game.js";
 import { randomWord, rowFor } from "./lib/pack.js";
 import { puzzleAt } from "./lib/puzzles.js";
 import { navigate } from "./lib/route.js";
-import { calendarDay, scoreForMoves, streakAsOf } from "./lib/score.js";
+import { calendarDay, scoreForWin, streakAsOf } from "./lib/score.js";
 import { hasGameHistory, readHowToSeen, writeHowToSeen } from "./lib/storage.js";
 
 /**
@@ -77,7 +78,8 @@ export function App() {
         movesUsed: won ? scored : played.movesUsed,
         similarity: game.progress,
         won,
-        points: scoreForMoves(scored),
+        points: scoreForWin(scored, game.finalBonus ?? 0),
+        timeBonus: won ? game.finalBonus : null,
         par: puzzle.par > 0 ? puzzle.par : null,
         streak: streakAsOf(progress.streakState, today),
         practice,
@@ -87,11 +89,12 @@ export function App() {
 
   function layout(body: ComponentChildren) {
     return (
-      <div class="app">
+      <div class={game.veiled ? "app app-veiled" : "app"}>
         <TopBar
           start={puzzle?.start ?? null}
           goal={puzzle?.goal ?? null}
           via={puzzle?.via?.word ?? null}
+          veiled={game.veiled}
           viaReached={game.checkpoint !== null || won || Boolean(game.solved)}
           streak={streakCount}
           points={progress.rewardStats.totalPoints}
@@ -168,7 +171,16 @@ export function App() {
             captureRef={graphShot}
           />
         ) : null}
-        <p class="stage-hint">Drag the graph to look around</p>
+        {game.veiled ? null : <p class="stage-hint">Drag the graph to look around</p>}
+        {game.veiled ? (
+          <BeginGate
+            start={puzzle.start}
+            hasVia={Boolean(puzzle.via)}
+            today={!archiveDay && !game.practice}
+            busy={game.checkingAccount}
+            onBegin={game.begin}
+          />
+        ) : null}
       </main>
       <GameDock
         game={game}

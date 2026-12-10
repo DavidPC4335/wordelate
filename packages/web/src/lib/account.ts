@@ -1,7 +1,7 @@
 /** Account rules shared by the Worker and the page. */
 import type { CosmeticId } from "./rewards.js";
 import { daysBetween, isDayKey, shiftDay } from "./standings.js";
-import { scoreForMoves } from "./score.js";
+import { bonusInScore } from "./score.js";
 import type { ScoreEntry } from "./score.js";
 import { MAX_MOVES } from "./rules.js";
 
@@ -71,14 +71,17 @@ export function scoreKey(entry: Pick<ScoreEntry, "day" | "puzzleId">): string {
   return `${entry.day}|${entry.puzzleId}`;
 }
 
-/** One acceptable score, or null. The points must match the moves, so a score cannot be made up. */
+/**
+ * One acceptable score, or null. The points must be the move points plus a time bonus of
+ * 0 to 9, so a score cannot be made up.
+ */
 export function cleanScore(value: unknown, today: string): ScoreEntry | null {
   if (!value || typeof value !== "object") return null;
   const record = value as { puzzleId?: unknown; moves?: unknown; score?: unknown; day?: unknown };
   const { puzzleId, moves, score, day } = record;
   if (typeof puzzleId !== "string" || puzzleId.length > 64 || !PUZZLE_ID.test(puzzleId)) return null;
   if (typeof moves !== "number" || !Number.isInteger(moves) || moves < 1 || moves > MAX_MOVES) return null;
-  if (typeof score !== "number" || score !== scoreForMoves(moves)) return null;
+  if (typeof score !== "number" || bonusInScore(score, moves) === null) return null;
   if (typeof day !== "string" || !isDayKey(day)) return null;
   if (day < EARLIEST_DAY || day > shiftDay(today, 1)) return null;
   return { puzzleId, moves, score, day };

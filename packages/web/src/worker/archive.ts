@@ -1,4 +1,4 @@
-import { daysBefore, deleteDay, deleteExpiredHits, scoresOnDay } from "./board-db.js";
+import { daysBefore, deleteDay, deleteExpiredHits, deleteStartsBefore, scoresOnDay } from "./board-db.js";
 import type { ScoreRow } from "./board-db.js";
 import type { Sql } from "./sql.js";
 
@@ -66,6 +66,7 @@ export async function archiveExpiredDays(
     archived.push(day);
   }
   await deleteExpiredHits(sql, now);
+  await deleteStartsBefore(sql, beforeDay);
   if (failed.length > 0) {
     throw new Error(`Archive failed for ${failed.join(", ")}`);
   }

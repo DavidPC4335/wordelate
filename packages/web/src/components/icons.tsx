@@ -43,6 +43,24 @@ export function StarIcon(props: IconProps) {
   );
 }
 
+export function ClockIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <circle cx="12" cy="13" r="8" />
+      <path class="clock-hand" d="M12 13V9" />
+      <path d="M12 13l2.5 1.5M10 2.5h4" />
+    </Svg>
+  );
+}
+
+export function PlayIcon(props: IconProps) {
+  return (
+    <Svg {...props} fill="currentColor">
+      <path d="M8 5.2v13.6c0 .8.9 1.3 1.6.9l10.4-6.8c.6-.4.6-1.3 0-1.7L9.6 4.3C8.9 3.9 8 4.4 8 5.2z" />
+    </Svg>
+  );
+}
+
 export function TrophyIcon(props: IconProps) {
   return (
     <Svg {...props}>

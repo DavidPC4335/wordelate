@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { Move } from "@wordelate/game-math";
 import { cosine, isVariant, replay } from "@wordelate/game-math";
 import type { AccountState } from "../lib/account-store.js";
-import { joinBoard, loadBoard } from "../lib/board-api.js";
+import { beginPuzzle, joinBoard, loadBoard } from "../lib/board-api.js";
 import {
   MAX_MOVES,
   commitMove,
@@ -20,7 +20,7 @@ import { closestWord, nearestLabels, rowFor, suggestStep } from "../lib/pack.js"
 import { customPuzzle, puzzleAt } from "../lib/puzzles.js";
 import type { Puzzle } from "../lib/puzzles.js";
 import { movesFromAnswer, resumeDay } from "../lib/resume.js";
-import { calendarDay } from "../lib/score.js";
+import { calendarDay, timeBonusForPlay } from "../lib/score.js";
 import type { ScoreEntry } from "../lib/score.js";
 import { getPlayerId, loadGame, readResume, saveGame, writeResume } from "../lib/storage.js";
 import type { SavedGame } from "../lib/storage.js";
@@ -62,6 +62,10 @@ export function useGame({
   const [puzzleId, setPuzzleId] = useState<string | null>(null);
   const [custom, setCustom] = useState<Puzzle | null>(null);
   const [moves, setMoves] = useState<Move[]>([]);
+  /** When Begin was pressed on this board. Null before it, on a playtest, and on games saved before the time bonus. */
+  const [startedAt, setStartedAt] = useState<number | null>(null);
+  /** When the latest move on this board was made. The time bonus runs from Begin to the winning move. */
+  const [lastMoveAt, setLastMoveAt] = useState<number | null>(null);
   const [gaveUp, setGaveUp] = useState(false);
   const [revealed, setRevealed] = useState(false);
   const [hydrated, setHydrated] = useState(false);
@@ -127,6 +131,8 @@ export function useGame({
         setArchiveDay(day === today ? null : day);
         setMoves(saved?.moves ?? []);
         setGaveUp(saved?.gaveUp ?? false);
+        setStartedAt(saved?.startedAt ?? null);
+        setLastMoveAt(saved?.lastMoveAt ?? null);
         setHydrated(true);
         setPuzzleError(null);
       })
@@ -179,8 +185,11 @@ export function useGame({
 
   useEffect(() => {
     if (!hydrated || !puzzle || practice || restored) return;
-    saveGame(puzzle.id, { moves, gaveUp });
-  }, [hydrated, puzzle, moves, gaveUp, practice, restored]);
+    const game: SavedGame = { moves, gaveUp };
+    if (startedAt !== null) game.startedAt = startedAt;
+    if (startedAt !== null && lastMoveAt !== null) game.lastMoveAt = lastMoveAt;
+    saveGame(puzzle.id, game);
+  }, [hydrated, puzzle, moves, gaveUp, practice, restored, startedAt, lastMoveAt]);
 
   // One scan of the vocabulary per position. The graph's label reads the same result.
   useEffect(() => {
@@ -352,6 +361,8 @@ export function useGame({
     setPuzzleId(id);
     setMoves(saved?.moves ?? []);
     setGaveUp(saved?.gaveUp ?? false);
+    setStartedAt(saved?.startedAt ?? null);
+    setLastMoveAt(saved?.lastMoveAt ?? null);
     setRevealed(false);
     setMoveError(null);
     setNearestHit(null);
@@ -361,8 +372,10 @@ export function useGame({
 
   function resetPuzzle() {
     if (!puzzle) return;
-    if (!practice) saveGame(puzzle.id, { moves: [], gaveUp: false });
-    startBoard(puzzle.id, null);
+    // Starting over keeps the clock: the time bonus always runs from the first Begin.
+    const kept: SavedGame = startedAt !== null && !practice ? { moves: [], gaveUp: false, startedAt } : { moves: [], gaveUp: false };
+    if (!practice) saveGame(puzzle.id, kept);
+    startBoard(puzzle.id, practice ? null : kept);
   }
 
   /**
@@ -408,7 +421,8 @@ export function useGame({
   }
 
   function attempt(move: Move): boolean {
-    if (held || checkingAccount) return false;
+    // Nothing is played until Begin starts the clock.
+    if (held || checkingAccount || veiled) return false;
     if (!pack || !puzzle || !played || !played.ok) return false;
     const start = rowFor(pack, puzzle.start);
     const goal = rowFor(pack, puzzle.goal);
@@ -433,9 +447,45 @@ export function useGame({
     }
     armedPuzzle.current = puzzle.id;
     setMoves(outcome.moves);
+    setLastMoveAt(Date.now());
     setMoveError(null);
     return true;
   }
+
+  /**
+   * Scheduled puzzles are timed. A playtest is not: it has no Begin and no time bonus.
+   * Today's puzzle and past days both wait behind Begin, so the clock starts with the first look.
+   */
+  const timed = !playtest;
+  const veiled = Boolean(
+    hydrated && puzzle && timed && startedAt === null && moves.length === 0 && !gaveUp && !solved && !restored,
+  );
+
+  /** Start the clock and show the puzzle. Today's puzzle also tells the board, so the bonus can be checked. */
+  function begin() {
+    if (!puzzle || !veiled || checkingAccount) return;
+    const now = Date.now();
+    setStartedAt(now);
+    setLastMoveAt(null);
+    if (!practice && !archiveDay) {
+      const id = puzzle.id;
+      void beginPuzzle(id).then((ok) => {
+        // One more try a moment later. The board keeps the first press it hears about.
+        if (!ok) window.setTimeout(() => void beginPuzzle(id), 2000);
+      });
+    }
+  }
+
+  /**
+   * The time bonus this board has earned, once it is won. Null when the board is untimed:
+   * a playtest, or a game saved before the time bonus existed.
+   */
+  const finalBonus =
+    won && startedAt !== null && lastMoveAt !== null && played && played.ok
+      ? timeBonusForPlay(lastMoveAt - startedAt, played.movesUsed)
+      : null;
+  /** Time from Begin to the winning move, for the board to check against its own clock. */
+  const elapsedMs = startedAt !== null && lastMoveAt !== null ? Math.max(0, lastMoveAt - startedAt) : null;
 
   function giveUp() {
     setGaveUp(true);
@@ -473,6 +523,13 @@ export function useGame({
     moves,
     gaveUp,
     revealed,
+    startedAt,
+    lastMoveAt,
+    timed,
+    veiled,
+    begin,
+    finalBonus,
+    elapsedMs,
     played,
     checkpoint,
     target,

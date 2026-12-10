@@ -1,8 +1,8 @@
 import type { ComponentChildren } from "preact";
 import { useEffect, useState } from "preact/hooks";
-import { ArrowIcon, FlameIcon, PlusIcon, StarIcon, UndoIcon } from "./icons.js";
+import { ArrowIcon, ClockIcon, FlameIcon, PlusIcon, StarIcon, UndoIcon } from "./icons.js";
 import { Modal } from "./modal.js";
-import { MAX_MOVES } from "../lib/rules.js";
+import { MAX_MOVES, TIME_BONUS_MAX } from "../lib/rules.js";
 
 type Picture = {
   src: string;
@@ -56,7 +56,7 @@ const PAGES: readonly Page[] = [
   },
   {
     title: "Moves and points",
-    lead: "Fewer moves earn more points.",
+    lead: "Fewer moves, and quick guesses, earn more points.",
     rules: [
       {
         icon: <PlusIcon size={18} />,
@@ -82,6 +82,16 @@ const PAGES: readonly Page[] = [
         text: (
           <>
             <strong>Par</strong> is the fewest moves we found. Stuck? <strong>Give up</strong> shows one answer.
+          </>
+        ),
+      },
+      {
+        icon: <ClockIcon size={18} />,
+        tone: "time",
+        text: (
+          <>
+            The clock starts when you press <strong>Begin</strong>. Quick guesses earn up to a <strong>+{TIME_BONUS_MAX} time bonus</strong>,
+            from your average time per guess.
           </>
         ),
       },

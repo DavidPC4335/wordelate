@@ -24,7 +24,7 @@ export function useWinRecorder({ game, account, progress }: { game: Game; accoun
   const [boardState, setBoardState] = useState<BoardState>("off");
   const boardGeneration = useRef(0);
 
-  const { archiveDay, gaveUp, hydrated, moves, played, practice, puzzle, puzzles, won, armedPuzzle } = game;
+  const { archiveDay, gaveUp, hydrated, moves, played, practice, puzzle, puzzles, won, armedPuzzle, finalBonus, elapsedMs } = game;
   const { scoreLog, streakState, setScoreLog, setStreakState, setRewards } = progress;
 
   useEffect(() => {
@@ -44,6 +44,7 @@ export function useWinRecorder({ game, account, progress }: { game: Game; accoun
         moves: movesUsed,
         par: puzzle.par > 0 ? puzzle.par : null,
         earned: 0,
+        timeBonus: finalBonus,
         totalPoints: stats.totalPoints,
         streak: streakAsOf(streakState, todayKey),
         fresh: [],
@@ -61,8 +62,10 @@ export function useWinRecorder({ game, account, progress }: { game: Game; accoun
     }
     const todayPuzzle = puzzles ? puzzleAt(puzzles, todayKey) : null;
     const ranked = todayPuzzle != null && puzzle.id === todayPuzzle.id;
+    // The time bonus is held to 0–9 inside recordWin. An untimed board (saved before the bonus) earns 0.
+    const bonus = finalBonus ?? 0;
     const recorded = ranked
-      ? recordWin({ puzzleId: puzzle.id, moves: movesUsed, day: todayKey })
+      ? recordWin({ puzzleId: puzzle.id, moves: movesUsed, day: todayKey, bonus })
       : null;
     if (recorded) {
       setScoreLog(recorded.scores);
@@ -84,6 +87,7 @@ export function useWinRecorder({ game, account, progress }: { game: Game; accoun
       moves: movesUsed,
       par: puzzle.par > 0 ? puzzle.par : null,
       earned: recorded?.earned ?? 0,
+      timeBonus: finalBonus,
       totalPoints: stats.totalPoints,
       streak: streakAsOf(streak, todayKey),
       fresh: synced?.fresh ?? [],
@@ -96,7 +100,8 @@ export function useWinRecorder({ game, account, progress }: { game: Game; accoun
       setBoard(null);
       setBoardState("loading");
       const via = played.checkpoint ? { via: played.checkpoint.scoredIndex } : {};
-      void submitScore({ puzzleId: puzzle.id, steps: played.scoredSteps, ...via }).then((snapshot) => {
+      const timing = elapsedMs !== null ? { elapsedMs } : {};
+      void submitScore({ puzzleId: puzzle.id, steps: played.scoredSteps, ...via, ...timing }).then((snapshot) => {
         if (boardGeneration.current !== generation) return;
         setBoard(snapshot);
         setBoardState(snapshot ? "ready" : "error");
@@ -120,7 +125,7 @@ export function useWinRecorder({ game, account, progress }: { game: Game; accoun
     } catch {
       // Vibration is a nicety. Some browsers refuse it.
     }
-  }, [account.account, archiveDay, gaveUp, hydrated, moves, played, practice, puzzle, puzzles, scoreLog, streakState, won]);
+  }, [account.account, archiveDay, gaveUp, hydrated, moves, played, practice, puzzle, puzzles, scoreLog, streakState, won, finalBonus, elapsedMs]);
 
   // Let the graph's own sparkle play for a moment before the results card opens.
   useEffect(() => {

@@ -20,5 +20,10 @@
     "nearestPlayerPerMinute": 30,
     "nearestIpPerMinute": 60,
     "scorePlayerPerMinute": 10
+  },
+  "timeBonus": {
+    "maxPoints": 9,
+    "secondsPerPoint": 2,
+    "latencySlackMs": 3000
   }
 }

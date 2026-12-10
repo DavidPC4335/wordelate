@@ -36,8 +36,25 @@ async function readSnapshot(response: Response | null): Promise<BoardSnapshot | 
   }
 }
 
-/** `via` is how many steps reached the middle word. Left out on puzzles without one. */
-export async function submitScore(input: { puzzleId: string; steps: readonly BoardStep[]; via?: number }): Promise<BoardSnapshot | null> {
+/**
+ * Tell the board this browser pressed Begin on today's puzzle, so the time bonus has a start
+ * it can trust. Only the first press counts. False when the board could not be reached.
+ */
+export async function beginPuzzle(puzzleId: string): Promise<boolean> {
+  const response = await postJson("/api/begin", { puzzleId }, true);
+  return Boolean(response?.ok);
+}
+
+/**
+ * `via` is how many steps reached the middle word. Left out on puzzles without one.
+ * `elapsedMs` is this page's time from Begin to the winning move. The board checks it against its own clock.
+ */
+export async function submitScore(input: {
+  puzzleId: string;
+  steps: readonly BoardStep[];
+  via?: number;
+  elapsedMs?: number;
+}): Promise<BoardSnapshot | null> {
   const response = await postJson("/api/score", input, true);
   return readSnapshot(response);
 }

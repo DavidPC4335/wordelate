@@ -23,7 +23,7 @@ const DAY = 24 * 60 * 60 * 1000;
 const CLIENT_ID = "client-123.apps.googleusercontent.com";
 const HOME = "http://127.0.0.1";
 
-const SCHEMA = ["0001_board.sql", "0002_accounts.sql", "0003_profile.sql", "0004_admin.sql"]
+const SCHEMA = ["0001_board.sql", "0002_accounts.sql", "0003_profile.sql", "0004_admin.sql", "0005_time_bonus.sql"]
   .map((file) => readFileSync(new URL(`../migrations/${file}`, import.meta.url), "utf8"))
   .join("\n");
 

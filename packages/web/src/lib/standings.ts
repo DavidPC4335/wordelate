@@ -69,7 +69,7 @@ export type BoardSnapshot = {
   top: BoardEntry[];
   you: BoardStanding | null;
   /** Set on a score post. Null when the board was only loaded. */
-  submitted: { score: number; counted: boolean } | null;
+  submitted: { score: number; counted: boolean; /** The time bonus inside `score`, 0 to 9. */ bonus?: number } | null;
 };
 
 export function isDayKey(day: string): boolean {

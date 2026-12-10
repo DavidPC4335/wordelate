@@ -123,6 +123,9 @@ export default {
       } catch (error) {
         console.error(JSON.stringify({ event: "pack", message: error instanceof Error ? error.message : "failed" }));
       }
+    }
+    // A Begin press and a score both need the day's puzzle as the admin schedule has it.
+    if (url.pathname === "/api/score" || url.pathname === "/api/begin") {
       try {
         const stack = await ensureSchedule(sql, scheduled, now);
         const byId = new Map(stack.map((puzzle) => [puzzle.id, puzzle]));

@@ -1,7 +1,7 @@
 import type { Move } from "@wordelate/game-math";
 import { COSMETICS, DEFAULT_COSMETIC, earnedIds, isCosmeticId } from "./rewards.js";
 import type { CosmeticId, RewardStats } from "./rewards.js";
-import { DAY_RE, nextStreak, scoreForMoves, totalScore } from "./score.js";
+import { DAY_RE, nextStreak, scoreForWin, totalScore } from "./score.js";
 import type { ScoreEntry, StreakState } from "./score.js";
 import type { ResumePoint } from "./resume.js";
 
@@ -23,7 +23,15 @@ const unsaved = new Set<string>();
 export type SavedGame = {
   moves: Move[];
   gaveUp: boolean;
+  /** When the player pressed Begin, in ms since 1970. Missing on games from before the time bonus. */
+  startedAt?: number;
+  /** When the latest move was made. The time bonus runs from Begin to the winning move. */
+  lastMoveAt?: number;
 };
+
+function timeField(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : undefined;
+}
 
 function browserStorage(): Storage | null {
   if (persistDisabled) return null;
@@ -113,7 +121,7 @@ export function loadGame(puzzleId: string): SavedGame | null {
   try {
     const data: unknown = JSON.parse(raw);
     if (!data || typeof data !== "object") return null;
-    const record = data as { moves?: unknown; gaveUp?: unknown };
+    const record = data as { moves?: unknown; gaveUp?: unknown; startedAt?: unknown; lastMoveAt?: unknown };
     if (!Array.isArray(record.moves)) return null;
     const moves: Move[] = [];
     for (const move of record.moves) {
@@ -128,7 +136,12 @@ export function loadGame(puzzleId: string): SavedGame | null {
       if (typeof word !== "string" || word.trim().length === 0) return null;
       moves.push({ op, word: word.trim().toLowerCase() });
     }
-    return { moves, gaveUp: record.gaveUp === true };
+    const game: SavedGame = { moves, gaveUp: record.gaveUp === true };
+    const startedAt = timeField(record.startedAt);
+    const lastMoveAt = timeField(record.lastMoveAt);
+    if (startedAt !== undefined) game.startedAt = startedAt;
+    if (startedAt !== undefined && lastMoveAt !== undefined && lastMoveAt >= startedAt) game.lastMoveAt = lastMoveAt;
+    return game;
   } catch {
     return null;
   }
@@ -236,14 +249,15 @@ export function readBestStreak(): number {
 }
 
 /** Append one win and roll the streak. Give up never calls this. */
-export function recordWin(input: { puzzleId: string; moves: number; day: string }): {
+/** `bonus` is the time bonus. It is held to 0–9 here whatever is passed. */
+export function recordWin(input: { puzzleId: string; moves: number; day: string; bonus?: number }): {
   scores: ScoreEntry[];
   streak: StreakState;
   bestStreak: number;
   earned: number;
 } {
   const scores = readScores();
-  const earned = scoreForMoves(input.moves);
+  const earned = scoreForWin(input.moves, input.bonus ?? 0);
   scores.push({
     puzzleId: input.puzzleId,
     moves: input.moves,

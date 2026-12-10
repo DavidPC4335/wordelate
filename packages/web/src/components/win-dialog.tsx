@@ -2,7 +2,7 @@ import type { ComponentChildren } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import { cosmeticFor, ratingFor } from "../lib/rewards.js";
 import type { Cosmetic, CosmeticId, UnlockProgress } from "../lib/rewards.js";
-import { ArrowIcon, FlameIcon, ShareIcon, StarIcon } from "./icons.js";
+import { ArrowIcon, ClockIcon, FlameIcon, ShareIcon, StarIcon } from "./icons.js";
 import { LookSwatch } from "./look-swatch.js";
 import { Modal } from "./modal.js";
 
@@ -14,6 +14,8 @@ export type WinReport = {
   moves: number;
   par: number | null;
   earned: number;
+  /** The time bonus inside `earned`, 0 to 9. Null on an untimed board. */
+  timeBonus: number | null;
   totalPoints: number;
   streak: number;
   /** Looks this win unlocked. They are equipped already. */
@@ -137,6 +139,20 @@ function WinBody({
       ) : (
         <p class="win-sub">Practice. This score stays off the board.</p>
       )}
+      {report.timeBonus !== null ? (
+        <p class="win-breakdown">
+          {report.ranked ? (
+            <>
+              <span>{report.earned - report.timeBonus} for moves</span>
+              <span class="win-breakdown-plus">+</span>
+            </>
+          ) : null}
+          <span class="win-time">
+            <ClockIcon size={15} />
+            {report.timeBonus} time bonus
+          </span>
+        </p>
+      ) : null}
 
       {board}
 

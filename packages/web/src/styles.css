@@ -22,6 +22,9 @@
   --gold-tint: #fff1c7;
   --flame: #ff7a2f;
   --flame-tint: #ffe8d9;
+  --time: #1f9fe0;
+  --time-deep: #0b74ad;
+  --time-tint: #ddf2fd;
 
   --display: "Fredoka", ui-rounded, "Avenir Next Rounded", "Nunito", system-ui, sans-serif;
   --body: "Nunito", "Avenir Next", "Segoe UI", system-ui, sans-serif;
@@ -1288,6 +1291,7 @@ button:focus-visible, input:focus-visible, summary:focus-visible, .dot:focus-vis
 .howto-rule-undo { background: var(--primary-tint); color: var(--primary-deep); }
 .howto-rule-star { background: var(--gold-tint); color: var(--gold-deep); }
 .howto-rule-flame { background: var(--flame-tint); color: var(--flame); }
+.howto-rule-time { background: var(--time-tint); color: var(--time-deep); }
 .howto-title { font-family: var(--display); font-size: 1.55rem; font-weight: 700; line-height: 1.15; }
 .howto-lead { font-size: 1.08rem; font-weight: 700; }
 .howto-detail { color: var(--ink-soft); font-weight: 600; }
@@ -2145,3 +2149,299 @@ button:focus-visible, input:focus-visible, summary:focus-visible, .dot:focus-vis
 .top-card { display: grid; justify-items: center; gap: 0.6rem; }
 .top-card img { width: min(100%, 27rem); height: auto; border-radius: 22px; box-shadow: 0 5px 0 var(--line); }
 .top-picks { display: grid; gap: 0.35rem; margin: 0; padding: 0; list-style: none; }
+
+/* ---------- Begin: the board waits, blurred, until the clock starts ---------- */
+.app-veiled .path-block {
+  filter: blur(16px) saturate(0.7);
+  transform: scale(1.04);
+  transition: filter 0.5s ease, transform 0.5s ease;
+}
+
+.path-block { transition: filter 0.6s ease, transform 0.6s ease; }
+
+.app-veiled .dock-inner {
+  filter: blur(5px);
+  opacity: 0.55;
+  user-select: none;
+  pointer-events: none;
+}
+
+.dock-inner { transition: filter 0.5s ease, opacity 0.5s ease; }
+
+.question-veiled .q-hidden {
+  color: transparent;
+  text-shadow: 0 0 9px rgba(34, 29, 68, 0.55);
+  user-select: none;
+}
+
+.question-veiled .q-goal.q-hidden { text-shadow: 0 0 9px rgba(12, 138, 90, 0.7); }
+.question-veiled .q-via.q-hidden { text-shadow: 0 0 9px rgba(217, 145, 0, 0.7); }
+
+.gate {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  border-radius: 22px;
+  background: radial-gradient(120% 90% at 50% 40%, rgba(244, 241, 255, 0.35), rgba(109, 77, 242, 0.16));
+  animation: fade-in 0.35s ease;
+}
+
+.gate-card {
+  display: grid;
+  justify-items: center;
+  gap: 0.7rem;
+  width: min(26rem, 100%);
+  padding: 1.4rem 1.3rem 1.3rem;
+  border-radius: 24px;
+  background: var(--surface);
+  border: 3px solid #fff;
+  box-shadow: 0 6px 0 var(--line), 0 18px 40px rgba(64, 40, 160, 0.22);
+  text-align: center;
+  animation: gate-in 0.5s var(--pop);
+}
+
+.gate-kicker {
+  padding: 0.15rem 0.75rem;
+  border-radius: 999px;
+  background: var(--primary-tint);
+  color: var(--primary-deep);
+  font-size: 0.78rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.gate-title { font-family: var(--display); font-size: 1.7rem; font-weight: 700; color: var(--ink); line-height: 1.1; }
+
+.gate-route {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  font-family: var(--display);
+  font-size: 1.35rem;
+  font-weight: 600;
+}
+
+.gate-word { padding: 0.15rem 0.85rem 0.2rem; border-radius: 999px; }
+.gate-start { background: var(--primary-tint); color: var(--primary-deep); animation: chip-in 0.5s var(--pop) 0.15s backwards; }
+.gate-arrow { color: var(--ink-soft); }
+
+.gate-hidden {
+  background: var(--track);
+  color: transparent;
+  text-shadow: 0 0 8px rgba(34, 29, 68, 0.45);
+  user-select: none;
+}
+
+.gate-hidden-goal { background: var(--add-tint); text-shadow: 0 0 8px rgba(12, 138, 90, 0.6); }
+
+.gate-about {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  padding: 0.7rem 0.85rem;
+  border-radius: 16px;
+  background: var(--time-tint);
+  color: var(--ink);
+  font-size: 0.9rem;
+  font-weight: 600;
+  line-height: 1.4;
+  text-align: left;
+}
+
+.gate-about strong { color: var(--time-deep); }
+.gate-clock { flex: none; margin-top: 0.1rem; color: var(--time-deep); }
+
+.gate-go {
+  width: 100%;
+  min-height: 3.4rem;
+  font-size: 1.2rem;
+  animation: gate-pulse 2.4s ease-in-out 0.8s infinite;
+}
+
+.gate-go:disabled { animation: none; }
+
+@keyframes gate-in {
+  0% { opacity: 0; transform: translateY(14px) scale(0.92); }
+  100% { opacity: 1; transform: none; }
+}
+
+@keyframes gate-pulse {
+  0%, 100% { box-shadow: 0 4px 0 var(--add-deep), 0 0 0 0 rgba(22, 179, 119, 0.45); }
+  50% { box-shadow: 0 4px 0 var(--add-deep), 0 0 0 10px rgba(22, 179, 119, 0); }
+}
+
+/* ---------- Time bonus between turns ---------- */
+.tb {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas: "label segs value" "caption caption caption";
+  align-items: center;
+  gap: 0.2rem 0.65rem;
+  padding: 0.4rem 0.7rem 0.35rem;
+  border-radius: 14px;
+  background: var(--time-tint);
+  color: var(--time-deep);
+  transition: background 0.3s, color 0.3s;
+}
+
+.tb-label {
+  grid-area: label;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.85rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.tb-clock-live .clock-hand { transform-origin: 12px 13px; animation: spin 3s linear infinite; }
+
+.tb-segments { grid-area: segs; display: flex; gap: 3px; min-width: 0; }
+
+.tb-seg {
+  position: relative;
+  flex: 1 1 0;
+  height: 0.6rem;
+  min-width: 0.5rem;
+  border-radius: 999px;
+  background: rgba(11, 116, 173, 0.14);
+  overflow: hidden;
+}
+
+.tb-seg-fill {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--time), #45c0f5);
+  transform-origin: left center;
+  transition: transform 0.1s linear;
+}
+
+.tb-value {
+  grid-area: value;
+  position: relative;
+  min-width: 2.2rem;
+  text-align: right;
+  font-family: var(--display);
+  font-size: 1.15rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.tb-lost {
+  position: absolute;
+  right: 0;
+  top: -0.2rem;
+  color: var(--sub-deep);
+  font-size: 0.85rem;
+  pointer-events: none;
+  animation: tb-lost 0.9s ease-out forwards;
+}
+
+@keyframes tb-lost {
+  0% { opacity: 0; transform: translateY(4px); }
+  20% { opacity: 1; }
+  100% { opacity: 0; transform: translateY(-14px); }
+}
+
+.tb-caption {
+  grid-area: caption;
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--ink-soft);
+}
+
+.tb-empty { background: var(--track); color: var(--ink-soft); }
+
+.tb-banked { background: var(--gold-tint); color: var(--gold-deep); }
+.tb-banked .tb-seg { background: rgba(217, 145, 0, 0.16); }
+.tb-banked .tb-seg-fill { background: linear-gradient(90deg, var(--gold), #ffd666); }
+.tb-banked .tb-value { animation: wiggle 0.9s var(--pop); }
+
+.tb-stopped { opacity: 0.6; }
+
+/* Short screens: one line, no caption. */
+@media (max-height: 700px) {
+  .tb { grid-template-areas: "label segs value"; padding: 0.3rem 0.6rem; }
+  .tb-caption { display: none; }
+}
+
+/* ---------- Win: where the points came from ---------- */
+.win-breakdown {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  color: var(--ink-soft);
+  font-size: 0.92rem;
+  font-weight: 700;
+}
+
+.win-breakdown-plus { color: var(--ink-soft); }
+
+.win-time {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.1rem 0.6rem;
+  border-radius: 999px;
+  background: var(--time-tint);
+  color: var(--time-deep);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-veiled .path-block { transform: none; }
+  .gate-go { animation: none; }
+  .tb-clock-live .clock-hand { animation: none; }
+}
+
+/* ---------- Phone keyboard up: fold the dock so the graph stays in view ----------
+   html.kb-open is only ever set on a touch device while the word box has the keyboard.
+   The word box, + and −, the time bonus and any note about the word stay. */
+html.kb-open .app {
+  position: fixed;
+  top: var(--vvtop, 0px);
+  left: 0;
+  right: 0;
+  height: var(--vvh, 100dvh);
+}
+
+html.kb-open .dock {
+  margin-top: 0.35rem;
+  padding-top: 0.45rem;
+  padding-bottom: 0.45rem;
+}
+
+html.kb-open .dock-inner { gap: 0.35rem; }
+
+html.kb-open .topbar,
+html.kb-open .dock .practice-banner,
+html.kb-open .dock .equation,
+html.kb-open .dock .via-note,
+html.kb-open .dock .meter,
+html.kb-open .dock .status,
+html.kb-open .dock .result,
+html.kb-open .stage-hint,
+html.kb-open .tb-caption {
+  display: none;
+}
+
+/* The time bonus shrinks to a thin bar with its number, so the clock is still in sight. */
+html.kb-open .tb {
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: "segs value";
+  gap: 0.5rem;
+  padding: 0.1rem 0.15rem;
+  background: none;
+}
+html.kb-open .tb-label { display: none; }
+html.kb-open .tb-seg { height: 0.35rem; }
+html.kb-open .tb-value { min-width: 1.6rem; font-size: 0.85rem; }
+html.kb-open .stage { margin-top: 0.45rem; }

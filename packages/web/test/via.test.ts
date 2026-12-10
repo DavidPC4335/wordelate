@@ -13,7 +13,7 @@ import type { Sql } from "../src/worker/sql.js";
 import { verifySolution } from "../src/worker/verify.js";
 
 const SECRET = "test-secret-test-secret-test-secret";
-const SCHEMA = ["0001_board.sql", "0002_accounts.sql", "0003_profile.sql", "0004_admin.sql"]
+const SCHEMA = ["0001_board.sql", "0002_accounts.sql", "0003_profile.sql", "0004_admin.sql", "0005_time_bonus.sql"]
   .map((file) => readFileSync(new URL(`../migrations/${file}`, import.meta.url), "utf8"))
   .join("\n");
 const NOW = Date.parse("2026-11-20T15:00:00.000Z");
@@ -203,7 +203,7 @@ describe("score API with a middle word", () => {
     const response = await postScore(deps(), { puzzleId: "alpha-omega", steps: leafWind, via: 1 });
     expect(response.status).toBe(200);
     const snapshot = (await response.json()) as BoardSnapshot;
-    expect(snapshot.submitted).toEqual({ score: 140, counted: true });
+    expect(snapshot.submitted).toEqual({ score: 140, counted: true, bonus: 0 });
     expect(snapshot.top[0]?.via).toBe("tree");
     expect(snapshot.top[0]?.viaAt).toBe(1);
     expect(snapshot.top[0]?.answer).toBe("alpha + leaf → tree + wind");

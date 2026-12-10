@@ -8,6 +8,7 @@ import { Meter } from "./meter.js";
 import { MoveForm } from "./move-form.js";
 import { Result } from "./result.js";
 import { StatusBar } from "./status-bar.js";
+import { TimeBonus } from "./time-bonus.js";
 
 /** The middle word's place in an equation, when there is one to show. */
 function viaMark(puzzle: Puzzle, at: number | undefined): { word: string; at: number } | null {
@@ -46,7 +47,7 @@ export function GameDock({
   const pastVia = played.equationWords.length > (played.checkpoint?.floor ?? 0);
 
   return (
-    <section class="dock" aria-label="Your moves">
+    <section class="dock" aria-label="Your moves" inert={game.veiled} aria-hidden={game.veiled ? "true" : undefined}>
       <div class="dock-inner" data-stage-overlay>
         {practice ? (
           <p class="practice-banner">
@@ -96,6 +97,15 @@ export function GameDock({
           par={puzzle.par > 0 ? puzzle.par : null}
           worth={held && solved ? solved.score : scoreForMoves(played.movesUsed + 1)}
         />
+        {game.startedAt !== null && !held && !checkingAccount && (won || !locked) ? (
+          <TimeBonus
+            startedAt={game.startedAt}
+            lastMoveAt={game.lastMoveAt}
+            guesses={played.movesUsed}
+            finalBonus={won ? (game.finalBonus ?? 0) : null}
+            running={!locked}
+          />
+        ) : null}
         {held && solved ? (
           <p class="practice-banner">
             You already solved this in {solved.moves} {solved.moves === 1 ? "move" : "moves"}.

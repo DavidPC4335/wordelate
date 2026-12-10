@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "preact/hooks";
+import { useMobileKeyboard } from "../hooks/use-keyboard.js";
 import { MinusIcon, PlusIcon, UndoIcon } from "./icons.js";
 
 export type MoveOp = "add" | "subtract";
@@ -40,6 +41,14 @@ export function prepareEntry(raw: string, button: MoveOp, resolve: (word: string
   return { action: "correct", value: sign ? `${sign}${resolved}` : resolved, from: word, to: resolved };
 }
 
+/**
+ * A tap on + or − must not take focus from the word box. On a phone that would close the
+ * keyboard mid-tap, unfold the dock, and move the button out from under the finger.
+ */
+function keepFocus(event: PointerEvent) {
+  if (event.pointerType !== "mouse") event.preventDefault();
+}
+
 export function MoveForm({
   error,
   locked,
@@ -70,6 +79,7 @@ export function MoveForm({
   const shown = useRef<string | null>(null);
   const row = useRef<HTMLDivElement>(null);
   const held = locked || busy;
+  useMobileKeyboard(input);
 
   useEffect(() => {
     if (!fill) return;
@@ -153,7 +163,14 @@ export function MoveForm({
             setFix(null);
           }}
         />
-        <button type="submit" class="op op-add" aria-label="Add this word" disabled={held}>
+        <button
+          type="button"
+          class="op op-add"
+          aria-label="Add this word"
+          disabled={held}
+          onPointerDown={keepFocus}
+          onClick={() => submit(value, "add")}
+        >
           <PlusIcon size={26} />
         </button>
         <button
@@ -161,6 +178,7 @@ export function MoveForm({
           class="op op-sub"
           aria-label="Subtract this word"
           disabled={held}
+          onPointerDown={keepFocus}
           onClick={() => submit(value, "subtract")}
         >
           <MinusIcon size={26} />
@@ -171,6 +189,7 @@ export function MoveForm({
           aria-label="Undo last move"
           title="Undo (free)"
           disabled={held || !canUndo}
+          onPointerDown={keepFocus}
           onClick={onUndo}
         >
           <UndoIcon size={22} />

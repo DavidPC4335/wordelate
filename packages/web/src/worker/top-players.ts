@@ -4,6 +4,7 @@ import type { BoardAnswer } from "../lib/standings.js";
 import { archiveKey } from "./archive.js";
 import type { Sql } from "./sql.js";
 import { MAX_MOVES } from "../lib/rules.js";
+import { bonusInScore } from "../lib/score.js";
 
 /** Read access to the private score archive. Older days live only there. */
 export type ArchiveReader = {
@@ -32,8 +33,9 @@ function validResult(value: unknown, day: string): DayResult | null {
   if (typeof record.userId !== "string" || !USER_ID.test(record.userId)) return null;
   const score = Number(record.score);
   const moves = Number(record.moves);
-  if (!Number.isInteger(score) || score < 0 || score > 160) return null;
   if (!Number.isInteger(moves) || moves < 1 || moves > MAX_MOVES) return null;
+  // Move points plus a time bonus of 0 to 9. Archives from before the bonus are plain move points.
+  if (bonusInScore(score, moves) === null) return null;
   const answer = parseAnswer(JSON.stringify(record.answer ?? null));
   if (!answer) return null;
   return { userId: record.userId, day, score, moves, answer, createdAt: Number(record.createdAt) || 0 };
