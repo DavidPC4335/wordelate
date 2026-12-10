@@ -2421,9 +2421,10 @@ html.kb-open .dock {
 
 html.kb-open .dock-inner { gap: 0.35rem; }
 
-html.kb-open .topbar,
+html.kb-open .brand,
+html.kb-open .tools,
+html.kb-open .question-gap,
 html.kb-open .dock .practice-banner,
-html.kb-open .dock .equation,
 html.kb-open .dock .via-note,
 html.kb-open .dock .status,
 html.kb-open .dock .result,
@@ -2444,6 +2445,27 @@ html.kb-open .tb-label { display: none; }
 html.kb-open .tb-seg { height: 0.35rem; }
 html.kb-open .tb-value { min-width: 1.6rem; font-size: 0.85rem; }
 html.kb-open .stage { margin-top: 0.45rem; }
+
+/* A slim header keeps only the target words. */
+html.kb-open .topbar {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "question";
+  padding: 0.25rem 0.6rem 0.3rem;
+  border-bottom-width: 1px;
+}
+html.kb-open .question { grid-area: question; justify-self: stretch; justify-content: center; gap: 0.3rem; font-size: 0.95rem; }
+html.kb-open .q-word { max-width: 40vw; padding: 0.02rem 0.55rem 0.08rem; }
+html.kb-open .question-via .q-word { max-width: 28vw; padding: 0.02rem 0.45rem 0.08rem; }
+html.kb-open .q-goal { box-shadow: 0 0 0 2px #fff, 0 0 0 3px var(--add-tint); }
+html.kb-open .q-via { box-shadow: 0 0 0 2px #fff, 0 0 0 3px var(--gold-tint); }
+html.kb-open .q-via-done { box-shadow: none; }
+html.kb-open .q-arrow { width: 14px; height: 14px; }
+
+/* The equation stays, with smaller chips on one scrolling line. */
+html.kb-open .equation { gap: 0.25rem; padding: 0; }
+html.kb-open .chip { gap: 0.2rem; padding: 0.04rem 0.55rem 0.08rem; font-size: 0.88rem; }
+html.kb-open .chip-op { font-size: 0.95rem; }
+html.kb-open .chip-hint { font-size: 0.8rem; padding-left: 0.1rem; }
 
 /* The hot-to-cold meter stays, as one slim row: label, thin bar, percentage. */
 html.kb-open .meter {
